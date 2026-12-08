@@ -14,18 +14,10 @@ A minimalist e-commerce storefront built with Astro, React islands, Tailwind v4,
 | Icons | `lucide-react` |
 | Type | Montserrat Variable for display, Inter Variable for body, both self hosted |
 
-## Design tokens
+## Copy rules
 
-| Token | Value |
-|---|---|
-| Paper (page background) | `#FCF8F8` |
-| Ink (text and dark surfaces) | `#41444B` |
-| Display font | `Montserrat Variable` |
-| Body font | `Inter Variable` |
-
-The palette is monochrome by design: no orange anywhere in the build.
-
-Copy rules, checked across source and the built output:
+The palette is monochrome by design: no orange anywhere in the build. These rules
+are checked across source and the built output:
 
 - No em dashes (U+2014) or en dashes (U+2013). Use a comma, a colon or a full
   stop instead.
@@ -34,9 +26,9 @@ Copy rules, checked across source and the built output:
   states, never amber or orange.
 
 The only arrow character in the project is the right arrow (U+2192), and it
-appears just twice in this file to show the order status progression
-(Pending payment → On hold → Processing → Completed). The UI itself renders
-progress as a stepped timeline, not as arrow glyphs.
+appears only in this file, to show the order status progression
+(Pending payment → On hold → Processing → Completed) and the end to end flow.
+The UI itself renders progress as a stepped timeline, not as arrow glyphs.
 
 ```bash
 npm run lint:copy   # fails if a banned dash, arrow or orange token is added
