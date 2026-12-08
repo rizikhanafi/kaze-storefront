@@ -1,0 +1,20 @@
+---
+interface Props {
+  class?: string;
+}
+
+const { class: className = '' } = Astro.props;
+---
+
+<a href="/" class={`group flex items-center gap-2.5 ${className}`} aria-label="Kaze home">
+  <span
+    class="relative grid size-9 place-items-center rounded-full border border-ink/70 transition-colors duration-300 group-hover:bg-ink"
+  >
+    <svg viewBox="0 0 24 24" class="size-4 text-ink transition-colors duration-300 group-hover:text-paper" fill="none" aria-hidden="true">
+      <path d="M8 4v16M8 12.4l7.4-8.4M8 12.4l7.4 7.6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </span>
+  <span class="font-display text-[17px] font-bold tracking-[-0.03em] text-ink">
+    Kaze
+  </span>
+</a>

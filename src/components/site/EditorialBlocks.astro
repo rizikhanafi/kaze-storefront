@@ -1,0 +1,70 @@
+---
+import { brand } from '../../config';
+---
+
+<section class="shell py-10 md:py-16">
+  <div class="grid gap-4 md:grid-cols-2 md:gap-5">
+    <article class="group relative overflow-hidden rounded-[18px] bg-mist">
+      <div class="aspect-[4/5] w-full overflow-hidden sm:aspect-[5/4]">
+        <img
+          src="/assets/images/editorial/rack.jpg"
+          alt="Neutral toned garments on a wooden rail"
+          width={1400}
+          height={1120}
+          loading="lazy"
+          class="img-cover transition-transform duration-[1100ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
+        />
+      </div>
+      <div class="absolute inset-0 bg-gradient-to-t from-ink/70 via-ink/10 to-transparent"></div>
+      <div class="absolute inset-x-0 bottom-0 p-6 md:p-8">
+        <p class="font-display text-[11px] font-semibold uppercase tracking-[0.18em] text-paper/75">The edit</p>
+        <h2 class="mt-2 max-w-[280px] font-display text-[24px] font-extrabold leading-[1.05] tracking-[-0.04em] text-paper md:text-[30px]">
+          Layering pieces for the in between months
+        </h2>
+        <a href="/shop/new" class="mt-4 inline-flex items-center gap-2 rounded-full bg-paper px-5 py-2.5 font-display text-[11.5px] font-semibold text-ink">
+          Shop new in
+        </a>
+      </div>
+    </article>
+
+    <div class="grid gap-4 md:gap-5">
+      <article class="group relative overflow-hidden rounded-[18px] bg-mist">
+        <div class="aspect-[16/10] w-full overflow-hidden">
+          <img
+            src="/assets/images/editorial/denim.jpg"
+            alt="Stacked denim waistbands in blue and black"
+            width={1400}
+            height={875}
+            loading="lazy"
+            class="img-cover transition-transform duration-[1100ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
+          />
+        </div>
+        <div class="absolute inset-0 bg-gradient-to-tr from-ink/65 to-transparent"></div>
+        <div class="absolute inset-x-0 bottom-0 flex items-end justify-between p-5 md:p-6">
+          <div>
+            <h3 class="font-display text-[19px] font-bold tracking-[-0.03em] text-paper">Denim, built to fade</h3>
+            <p class="mt-1 text-[11.5px] text-paper/75">Japanese selvedge, raw and unsanforised</p>
+          </div>
+          <a href="/shop/pants" class="grid size-9 shrink-0 place-items-center rounded-full bg-paper/95 text-ink" aria-label="Shop pants">
+            <svg viewBox="0 0 16 16" class="size-3.5" fill="none" aria-hidden="true">
+              <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </a>
+        </div>
+      </article>
+
+      <article class="relative overflow-hidden rounded-[18px] bg-ink p-6 text-paper md:p-8">
+        <p class="font-display text-[11px] font-semibold uppercase tracking-[0.18em] text-paper/60">Repairs, free</p>
+        <h3 class="mt-3 max-w-[320px] font-display text-[22px] font-extrabold leading-[1.08] tracking-[-0.04em] md:text-[26px]">
+          Send it back when it wears, we will fix it.
+        </h3>
+        <p class="mt-3 max-w-[340px] text-[12px] leading-relaxed text-paper/65">
+          {brand.shortName} pieces come with lifetime repairs on seams, zips and buttons. Post it in, we send it back.
+        </p>
+        <a href="/info/repairs" class="mt-5 inline-flex items-center gap-2 border-b border-paper/40 pb-1 font-display text-[11.5px] font-semibold">
+          How repairs work
+        </a>
+      </article>
+    </div>
+  </div>
+</section>

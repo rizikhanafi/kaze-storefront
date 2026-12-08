@@ -1,0 +1,94 @@
+---
+import Base from '../layouts/Base.astro';
+import { brand } from '../config';
+import { BlurFade } from '../components/ui/BlurFade';
+---
+
+<Base
+  title="Our story"
+  description="Kaze is a small studio label making considered everyday clothing in small runs."
+  image="/assets/images/editorial/studio.jpg"
+>
+  <section class="shell pt-12 md:pt-16">
+    <div class="grid items-end gap-10 lg:grid-cols-[1.1fr_0.9fr]">
+      <div>
+        <p class="eyebrow reveal">The studio</p>
+        <h1 class="reveal mt-5 font-display text-[42px] font-extrabold leading-[0.94] tracking-[-0.055em] md:text-[64px]">
+          Fewer pieces.<br />Better made.
+        </h1>
+        <p class="reveal mt-6 max-w-[440px] text-[14px] leading-relaxed text-ink-60">
+          {brand.description}
+        </p>
+      </div>
+      <div class="overflow-hidden rounded-[18px] bg-mist">
+        <div class="aspect-[5/4] w-full">
+          <img
+            src="/assets/images/editorial/studio.jpg"
+            alt="The Kaze studio shop floor"
+            width={1600}
+            height={1280}
+            class="img-cover"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="shell py-16 md:py-24">
+    <div class="grid gap-12 border-t border-ink/10 pt-12 md:grid-cols-3 md:gap-10">
+      <BlurFade client:visible>
+        <p class="eyebrow">01</p>
+        <h2 class="mt-4 font-display text-[20px] font-bold tracking-[-0.03em]">Start with the fabric</h2>
+        <p class="mt-3 text-[13px] leading-relaxed text-ink-60">
+          We work with two mills, one in Portugal and one in Okayama. Both are family run, both let us
+          walk the floor. If we cannot trace a roll, we do not cut it.
+        </p>
+      </BlurFade>
+      <BlurFade client:visible delay={0.08}>
+        <p class="eyebrow">02</p>
+        <h2 class="mt-4 font-display text-[20px] font-bold tracking-[-0.03em]">Cut small, check everything</h2>
+        <p class="mt-3 text-[13px] leading-relaxed text-ink-60">
+          Runs stay under 300 units so every garment passes a hand check. It costs more per piece and
+          means things sell out. We are fine with both.
+        </p>
+      </BlurFade>
+      <BlurFade client:visible delay={0.16}>
+        <p class="eyebrow">03</p>
+        <h2 class="mt-4 font-display text-[20px] font-bold tracking-[-0.03em]">Repair before replace</h2>
+        <p class="mt-3 text-[13px] leading-relaxed text-ink-60">
+          Seams, zips and buttons are covered for life. Post a piece back and we fix it, then send it
+          home. The best wardrobe is the one you keep.
+        </p>
+      </BlurFade>
+    </div>
+  </section>
+
+  <section class="shell pb-20">
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="overflow-hidden rounded-[16px] bg-mist">
+        <div class="aspect-[4/3] w-full">
+          <img
+            src="/assets/images/editorial/rack.jpg"
+            alt="Clothing rail in the studio"
+            width={1200}
+            height={900}
+            loading="lazy"
+            class="img-cover"
+          />
+        </div>
+      </div>
+      <div class="flex flex-col justify-center rounded-[16px] bg-ink p-8 text-paper md:p-10">
+        <h2 class="max-w-[320px] font-display text-[26px] font-extrabold leading-[1.06] tracking-[-0.04em] md:text-[32px]">
+          Visit the studio
+        </h2>
+        <p class="mt-4 max-w-[320px] text-[12.5px] leading-relaxed text-paper/65">
+          {brand.address[0]}, {brand.address[1]}. Open {brand.hours}. Come try things on, we will put
+          the kettle on.
+        </p>
+        <a href="/contact" class="btn mt-7 w-fit bg-paper text-ink hover:bg-paper/90">
+          Get in touch
+        </a>
+      </div>
+    </div>
+  </section>
+</Base>

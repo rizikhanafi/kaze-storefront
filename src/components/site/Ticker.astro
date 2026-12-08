@@ -1,0 +1,20 @@
+---
+import { Marquee } from '../ui/Marquee';
+
+const words = ['Heavy cotton', 'Small runs', 'Honest denim', 'Made to repair', 'Quiet colours', 'Worn in, not out'];
+---
+
+<div class="marquee border-y border-ink/10 bg-mist/60">
+  <Marquee client:visible duration={44} className="py-3.5">
+    {
+      words.map((word) => (
+        <span class="flex items-center gap-8 px-8">
+          <span class="whitespace-nowrap font-display text-[12px] font-semibold uppercase tracking-[0.2em] text-ink-80">
+            {word}
+          </span>
+          <span class="size-1 rounded-full bg-ink-40" aria-hidden="true" />
+        </span>
+      ))
+    }
+  </Marquee>
+</div>

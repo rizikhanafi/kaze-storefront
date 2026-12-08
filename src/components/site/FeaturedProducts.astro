@@ -1,0 +1,36 @@
+---
+import type { Product } from '../../lib/types';
+import { ProductCard } from '../shop/ProductCard';
+
+interface Props {
+  products: Product[];
+  title?: string;
+  eyebrow?: string;
+  href?: string;
+  linkLabel?: string;
+}
+
+const {
+  products,
+  title = 'New in this week',
+  eyebrow = 'Just landed',
+  href = '/shop/new',
+  linkLabel = 'See everything new',
+} = Astro.props;
+---
+
+<section class="shell py-12 md:py-20">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="eyebrow reveal">{eyebrow}</p>
+      <h2 class="reveal mt-4 font-display text-[28px] font-extrabold leading-none tracking-[-0.045em] md:text-[38px]">
+        {title}
+      </h2>
+    </div>
+    <a href={href} class="reveal border-b border-ink pb-1 font-display text-[12px] font-semibold">{linkLabel}</a>
+  </div>
+
+  <div class="mt-8 grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-6 lg:grid-cols-4" data-stagger>
+    {products.map((product, index) => <ProductCard client:visible product={product} priority={index < 2} index={index} />)}
+  </div>
+</section>

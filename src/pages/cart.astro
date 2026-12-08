@@ -1,0 +1,21 @@
+---
+import Base from '../layouts/Base.astro';
+import { CartView } from '../components/shop/CartView';
+---
+
+<Base title="Your cart" description="Review your selected items before checkout." compact={false}>
+  <section class="shell pb-6 pt-10 md:pb-8 md:pt-14">
+    <div class="max-w-[520px]">
+      <h1 class="reveal font-display text-[36px] font-extrabold leading-none tracking-[-0.05em] md:text-[48px]">
+        Your cart
+      </h1>
+      <p class="reveal mt-4 max-w-[420px] text-[13px] leading-relaxed text-ink-60">
+        Review your selected items before proceeding to checkout. Make sure everything looks good.
+      </p>
+    </div>
+  </section>
+
+  <section class="shell pb-20">
+    <CartView client:load />
+  </section>
+</Base>

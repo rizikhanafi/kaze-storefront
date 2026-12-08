@@ -1,0 +1,61 @@
+---
+import { BlurFade } from '../ui/BlurFade';
+import { NumberTicker } from '../ui/NumberTicker';
+
+interface Props {
+  stats?: Array<{ value: number; suffix?: string; label: string; decimals?: number }>;
+}
+
+const {
+  stats = [
+    { value: 42, label: 'Styles in the current edit' },
+    { value: 2, label: 'Mills, both family run' },
+    { value: 12, suffix: 'k', label: 'Pieces shipped since 2019' },
+    { value: 4.8, decimals: 1, label: 'Average review score' },
+  ],
+} = Astro.props;
+---
+
+<section class="shell py-16 md:py-24">
+  <div class="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
+    <div>
+      <BlurFade client:visible>
+        <p class="eyebrow">The studio</p>
+        <h2 class="mt-5 max-w-[420px] font-display text-[30px] font-extrabold leading-[1.02] tracking-[-0.045em] md:text-[42px]">
+          We make fewer things, and we make them properly.
+        </h2>
+      </BlurFade>
+      <BlurFade client:visible delay={0.08}>
+        <p class="mt-6 max-w-[420px] text-[13.5px] leading-relaxed text-ink-60">
+          Kaze started with one shirt and a stubborn idea: an everyday wardrobe should not need
+          replacing every season. Everything we cut is built from fabrics we can trace, in runs small
+          enough that we can check each one by hand.
+        </p>
+        <p class="mt-4 max-w-[420px] text-[13.5px] leading-relaxed text-ink-60">
+          No trend cycles, no filler. Just the pieces you reach for without thinking.
+        </p>
+        <a href="/about" class="mt-7 inline-flex items-center gap-2 border-b border-ink pb-1 font-display text-[12.5px] font-semibold">
+          Read our story
+        </a>
+      </BlurFade>
+    </div>
+
+    <div class="grid grid-cols-2 gap-px overflow-hidden rounded-[16px] border border-ink/10 bg-ink/10">
+      {
+        stats.map((stat, index) => (
+          <BlurFade client:visible delay={index * 0.06} className="bg-paper p-6 md:p-8">
+            <p class="font-display text-[32px] font-extrabold tracking-[-0.04em] md:text-[44px]">
+              <NumberTicker
+                client:visible
+                value={stat.value}
+                suffix={stat.suffix ?? ''}
+                decimals={stat.decimals ?? 0}
+              />
+            </p>
+            <p class="mt-2 text-[11.5px] leading-snug text-ink-60">{stat.label}</p>
+          </BlurFade>
+        ))
+      }
+    </div>
+  </div>
+</section>

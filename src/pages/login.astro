@@ -1,0 +1,11 @@
+---
+import Base from '../layouts/Base.astro';
+import { AuthForm } from '../components/shop/AuthForm';
+---
+
+<Base title="Log in" description="Log in or create a Kaze account to check out." compact={true}>
+  <section class="shell flex min-h-[70vh] items-center justify-center py-16">
+    <!-- AuthForm reads ?next= itself on the client, so this page stays static. -->
+    <AuthForm client:load />
+  </section>
+</Base>

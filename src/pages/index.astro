@@ -1,0 +1,48 @@
+---
+import Base from '../layouts/Base.astro';
+import Hero from '../components/site/Hero.astro';
+import Ticker from '../components/site/Ticker.astro';
+import CategoryShowcase from '../components/site/CategoryShowcase.astro';
+import FeaturedProducts from '../components/site/FeaturedProducts.astro';
+import EditorialBlocks from '../components/site/EditorialBlocks.astro';
+import StudioStatement from '../components/site/StudioStatement.astro';
+import Newsletter from '../components/site/Newsletter.astro';
+import { getProducts, newest } from '../lib/store';
+
+const products = await getProducts();
+const fresh = newest(products, 8);
+const categoryPicks = [products[0], products[10], products[12], products[7]].filter(Boolean);
+---
+
+<Base
+  title="Everyday clothing, made to last"
+  description="Heavy cotton tees, honest denim and outerwear built to be worn hard. A small studio label making considered everyday clothing."
+>
+  <Hero />
+
+  <Ticker />
+
+  <CategoryShowcase products={categoryPicks} />
+
+  <FeaturedProducts
+    products={fresh.slice(0, 4)}
+    eyebrow="Just landed"
+    title="New in this week"
+    href="/shop/new"
+    linkLabel="See everything new"
+  />
+
+  <EditorialBlocks />
+
+  <StudioStatement />
+
+  <FeaturedProducts
+    products={products.slice(4, 8)}
+    eyebrow="Studio favourites"
+    title="Most worn, most replaced"
+    href="/shop"
+    linkLabel="Shop all pieces"
+  />
+
+  <Newsletter />
+</Base>

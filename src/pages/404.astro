@@ -1,0 +1,19 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="Page not found" description="That page is not in the studio." compact={true}>
+  <section class="shell flex min-h-[70vh] flex-col items-center justify-center py-20 text-center">
+    <p class="font-display text-[11px] font-semibold uppercase tracking-[0.22em] text-ink-60">404</p>
+    <h1 class="mt-4 max-w-[520px] font-display text-[38px] font-extrabold leading-[0.98] tracking-[-0.05em] md:text-[56px]">
+      This one is not in the studio
+    </h1>
+    <p class="mt-4 max-w-[360px] text-[13px] leading-relaxed text-ink-60">
+      The page moved or never existed. The collection is still where you left it.
+    </p>
+    <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+      <a href="/shop" class="btn btn-dark">Shop the collection</a>
+      <a href="/" class="btn btn-light">Back home</a>
+    </div>
+  </section>
+</Base>

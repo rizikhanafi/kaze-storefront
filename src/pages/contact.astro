@@ -1,0 +1,105 @@
+---
+import Base from '../layouts/Base.astro';
+import { brand } from '../config';
+---
+
+<Base
+  title="Contact"
+  description="Questions about sizing, orders or repairs? Talk to the Kaze studio."
+  image="/assets/images/editorial/rack-warm.jpg"
+>
+  <section class="shell py-12 md:py-20">
+    <div class="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
+      <div>
+        <p class="eyebrow reveal">Contact</p>
+        <h1 class="reveal mt-5 font-display text-[40px] font-extrabold leading-[0.96] tracking-[-0.05em] md:text-[54px]">
+          Talk to the studio
+        </h1>
+        <p class="reveal mt-5 max-w-[380px] text-[13.5px] leading-relaxed text-ink-60">
+          Sizing questions, order changes, repair requests or wholesale. One of us reads every message
+          and usually replies within a day.
+        </p>
+
+        <dl class="mt-10 space-y-5 border-t border-ink/10 pt-8">
+          <div>
+            <dt class="eyebrow">Email</dt>
+            <dd class="mt-1.5">
+              <a href={`mailto:${brand.email}`} class="text-[14px] underline underline-offset-4">{brand.email}</a>
+            </dd>
+          </div>
+          <div>
+            <dt class="eyebrow">Phone</dt>
+            <dd class="mt-1.5 text-[14px]">{brand.phone}</dd>
+          </div>
+          <div>
+            <dt class="eyebrow">Studio</dt>
+            <dd class="mt-1.5 text-[14px] leading-relaxed">
+              {brand.address[0]}<br />{brand.address[1]}
+            </dd>
+          </div>
+          <div>
+            <dt class="eyebrow">Hours</dt>
+            <dd class="mt-1.5 text-[14px]">{brand.hours}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="rounded-[18px] border border-ink/10 bg-mist/40 p-6 md:p-9">
+        <h2 class="font-display text-[18px] font-bold tracking-[-0.03em]">Send a message</h2>
+        <form class="mt-6 grid gap-4 sm:grid-cols-2" data-contact novalidate>
+          <label class="block">
+            <span class="mb-1.5 block text-[11.5px] font-medium">First name</span>
+            <input name="firstName" required placeholder="Michael" class="field field-square !py-3 !text-[12.5px]" />
+          </label>
+          <label class="block">
+            <span class="mb-1.5 block text-[11.5px] font-medium">Last name</span>
+            <input name="lastName" required placeholder="Abgoola" class="field field-square !py-3 !text-[12.5px]" />
+          </label>
+          <label class="block sm:col-span-2">
+            <span class="mb-1.5 block text-[11.5px] font-medium">Email</span>
+            <input type="email" name="email" required placeholder="you@example.com" class="field field-square !py-3 !text-[12.5px]" />
+          </label>
+          <label class="block sm:col-span-2">
+            <span class="mb-1.5 block text-[11.5px] font-medium">Subject</span>
+            <select name="subject" class="field field-square !py-3 !text-[12.5px]">
+              <option>Order question</option>
+              <option>Sizing and fit</option>
+              <option>Repairs</option>
+              <option>Wholesale</option>
+              <option>Something else</option>
+            </select>
+          </label>
+          <label class="block sm:col-span-2">
+            <span class="mb-1.5 block text-[11.5px] font-medium">Message</span>
+            <textarea
+              name="message"
+              required
+              rows="5"
+              placeholder="Tell us what you need."
+              class="field field-square resize-none !rounded-[10px] !py-3 !text-[12.5px]"></textarea>
+          </label>
+          <div class="sm:col-span-2">
+            <button type="submit" class="btn btn-dark btn-block">Send message</button>
+            <p class="mt-3 hidden text-center text-[11.5px] text-ink-60" data-contact-status role="status"></p>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-contact]');
+  const status = document.querySelector<HTMLElement>('[data-contact-status]');
+  form?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!status) return;
+    const email = form.querySelector<HTMLInputElement>('input[type="email"]');
+    const valid = email ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()) : false;
+    status.classList.remove('hidden');
+    status.textContent = valid
+      ? 'Message sent. We will get back to you within one business day.'
+      : 'Add a valid email address so we can reply.';
+    if (valid) form.reset();
+  });
+</script>

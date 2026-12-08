@@ -1,0 +1,16 @@
+---
+import { store } from '../../config';
+import { AnnouncementBar } from './AnnouncementBar';
+---
+
+<!--
+  The bar is an island rather than static markup so it can follow WooCommerce's
+  store notice, which is edited in wp-admin. `store.announcement` is passed as the
+  fallback: it is rendered into the static HTML, so the bar is readable before
+  JavaScript runs and still works with it switched off.
+
+  This lives in one component rather than an Astro wrapper plus an island because
+  the island must be able to hide the bar's background too when the notice is
+  switched off. A wrapper outside it would leave an empty dark strip.
+-->
+<AnnouncementBar client:idle fallback={store.announcement} />

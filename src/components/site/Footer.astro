@@ -1,0 +1,133 @@
+---
+import { brand, navigation, socials } from '../../config';
+---
+
+<footer class="mt-24 border-t border-ink/10">
+  <div class="shell py-14 md:py-20">
+    <div class="grid gap-12 md:grid-cols-[1.15fr_2fr] md:gap-16">
+      <div>
+        <p class="font-display text-[34px] font-extrabold leading-none tracking-[-0.055em] md:text-[46px]">
+          Kaze
+        </p>
+        <p class="mt-5 max-w-[300px] text-[13px] leading-relaxed text-ink-60">
+          Get update for upcoming product and best discount for all items.
+        </p>
+        <form
+          class="mt-6 flex max-w-[360px] items-center gap-2"
+          data-newsletter
+          novalidate
+        >
+          <label for="footer-email" class="sr-only">Email address</label>
+          <input
+            id="footer-email"
+            type="email"
+            name="email"
+            required
+            placeholder="Your Email"
+            class="field !py-3 !text-[13px]"
+          />
+          <button type="submit" class="btn btn-dark shrink-0 !px-6 !py-3 !text-[12.5px]">Subscribe</button>
+        </form>
+        <p class="mt-2 hidden text-[11.5px] text-ink-60" data-newsletter-status role="status"></p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-8 sm:grid-cols-4">
+        <div>
+          <h2 class="font-display text-[13px] font-bold tracking-[-0.01em]">Product</h2>
+          <ul class="mt-4 space-y-2.5">
+            {
+              navigation.footer.product.map((item) => (
+                <li>
+                  <a href={item.href} class="text-[12.5px] text-ink-60 transition-colors hover:text-ink">
+                    {item.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+        <div>
+          <h2 class="font-display text-[13px] font-bold tracking-[-0.01em]">Categories</h2>
+          <ul class="mt-4 space-y-2.5">
+            {
+              navigation.footer.categories.map((item) => (
+                <li>
+                  <a href={item.href} class="text-[12.5px] text-ink-60 transition-colors hover:text-ink">
+                    {item.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+        <div>
+          <h2 class="font-display text-[13px] font-bold tracking-[-0.01em]">Our social media</h2>
+          <ul class="mt-4 space-y-2.5">
+            {
+              socials.map((item) => (
+                <li>
+                  <a
+                    href={item.href}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    class="text-[12.5px] text-ink-60 transition-colors hover:text-ink"
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+        <div>
+          <h2 class="font-display text-[13px] font-bold tracking-[-0.01em]">Support</h2>
+          <ul class="mt-4 space-y-2.5">
+            {
+              navigation.footer.help.map((item) => (
+                <li>
+                  <a href={item.href} class="text-[12.5px] text-ink-60 transition-colors hover:text-ink">
+                    {item.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+          <p class="mt-5 text-[11.5px] leading-relaxed text-ink-40">
+            {brand.address[0]}<br />
+            {brand.address[1]}
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bg-ink">
+    <div class="shell flex flex-col items-center justify-between gap-2 py-4 text-center sm:flex-row sm:text-left">
+      <p class="text-[11px] text-paper/70">
+        &copy; {new Date().getFullYear()} Kaze. All Rights Reserved.
+      </p>
+      <p class="text-[11px] text-paper/70">
+        Astro front end, WordPress and WooCommerce ready.
+      </p>
+    </div>
+  </div>
+</footer>
+
+<script>
+  const forms = document.querySelectorAll<HTMLFormElement>('[data-newsletter]');
+  forms.forEach((form) => {
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const status = form.parentElement?.querySelector<HTMLElement>('[data-newsletter-status]');
+      const input = form.querySelector<HTMLInputElement>('input[type="email"]');
+      if (!input || !status) return;
+      const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.value.trim());
+      status.classList.remove('hidden');
+      status.textContent = valid
+        ? 'You are on the list. Watch your inbox.'
+        : 'Enter a valid email address.';
+      status.style.color = valid ? '#2F4A3F' : '#41444B';
+      if (valid) form.reset();
+    });
+  });
+</script>

@@ -1,0 +1,37 @@
+---
+import Base from '../../layouts/Base.astro';
+import { ProductGrid } from '../../components/shop/ProductGrid';
+import { getProducts } from '../../lib/store';
+
+const products = await getProducts();
+
+const seen = new Map<string, string>();
+products.forEach((product) => {
+  if (!seen.has(product.categorySlug)) seen.set(product.categorySlug, product.category);
+});
+
+const filters = [...seen.entries()].map(([value, label]) => ({ value, label }));
+---
+
+<Base
+  title="Shop all"
+  description="Browse the full Kaze collection. Heavy cotton tees, hoodies, denim, outerwear and tailoring."
+  image="/assets/images/editorial/rack.jpg"
+>
+  <section class="shell pb-6 pt-10 md:pb-10 md:pt-14">
+    <div class="max-w-[560px]">
+      <p class="eyebrow reveal">The collection</p>
+      <h1 class="reveal mt-4 font-display text-[38px] font-extrabold leading-[0.98] tracking-[-0.05em] md:text-[56px]">
+        Everything we make
+      </h1>
+      <p class="reveal mt-4 text-[13.5px] leading-relaxed text-ink-60">
+        {products.length} pieces in the current edit. Filter by category, sort by what matters, and
+        everything ships in two business days.
+      </p>
+    </div>
+  </section>
+
+  <section class="shell pb-16">
+    <ProductGrid client:visible products={products} filters={filters} searchable />
+  </section>
+</Base>

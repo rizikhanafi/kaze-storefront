@@ -1,0 +1,50 @@
+---
+import { brand } from '../../config';
+---
+
+<section class="shell py-12 md:py-16">
+  <div class="grid items-center gap-10 rounded-[20px] border border-ink/10 bg-mist/50 p-6 md:grid-cols-2 md:gap-14 md:p-12">
+    <div>
+      <p class="eyebrow">Letters, not noise</p>
+      <h2 class="mt-4 max-w-[360px] font-display text-[26px] font-extrabold leading-[1.06] tracking-[-0.04em] md:text-[34px]">
+        Early access to small runs
+      </h2>
+      <p class="mt-4 max-w-[380px] text-[13px] leading-relaxed text-ink-60">
+        One email when a new batch lands, and the occasional note from the studio. No more than twice a month.
+      </p>
+      <form class="mt-6 flex max-w-[400px] items-center gap-2" data-newsletter novalidate>
+        <label for="newsletter-email" class="sr-only">Email address</label>
+        <input
+          id="newsletter-email"
+          type="email"
+          name="email"
+          required
+          placeholder="Your Email"
+          class="field !py-3.5 !text-[13px]"
+        />
+        <button type="submit" class="btn btn-dark shrink-0 !px-6 !py-3.5 !text-[12.5px]">Subscribe</button>
+      </form>
+      <p class="mt-2 hidden text-[11.5px] text-ink-60" data-newsletter-status role="status"></p>
+      <p class="mt-3 text-[11px] text-ink-40">By subscribing you agree to the {brand.name} privacy policy.</p>
+    </div>
+
+    <div class="relative">
+      <div class="overflow-hidden rounded-[16px]">
+        <div class="aspect-[5/4] w-full overflow-hidden">
+          <img
+            src="/assets/images/editorial/studio.jpg"
+            alt="The Kaze studio shop floor"
+            width={1600}
+            height={1280}
+            loading="lazy"
+            class="img-cover"
+          />
+        </div>
+      </div>
+      <div class="absolute -bottom-4 -left-2 rounded-[12px] bg-paper px-4 py-3 shadow-[0_20px_40px_-28px_rgba(65,68,75,0.5)] md:-left-6">
+        <p class="font-display text-[12px] font-bold">Studio, San Francisco</p>
+        <p class="mt-0.5 text-[10.5px] text-ink-60">Open Mon to Fri, 9am to 6pm</p>
+      </div>
+    </div>
+  </div>
+</section>

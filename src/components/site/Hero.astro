@@ -1,0 +1,116 @@
+---
+import { brand } from '../../config';
+import { trustPoints } from '../../config';
+
+interface Props {
+  image?: string;
+  eyebrow?: string;
+  title?: string;
+  copy?: string;
+  primaryHref?: string;
+  primaryLabel?: string;
+  secondaryHref?: string;
+  secondaryLabel?: string;
+}
+
+const {
+  image = '/assets/images/editorial/hero.jpg',
+  eyebrow = 'Autumn 2026 collection',
+  title = 'Clothes that\nhold up.',
+  copy = brand.tagline,
+  primaryHref = '/shop',
+  primaryLabel = 'Shop the collection',
+  secondaryHref = '/shop/new',
+  secondaryLabel = 'New arrivals',
+} = Astro.props;
+
+/** Each line of the title is masked and slides up on load. */
+const titleLines = title.split('\n');
+---
+
+<section class="relative overflow-hidden">
+  <div class="shell pb-10 pt-10 md:pb-16 md:pt-14">
+    <div class="grid items-end gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
+      <div class="max-w-[560px]">
+        <p class="eyebrow reveal">{eyebrow}</p>
+
+        <h1 class="mt-5 font-display text-[44px] font-extrabold leading-[0.94] tracking-[-0.05em] sm:text-[62px] lg:text-[76px]">
+          {
+            titleLines.map((line) => (
+              <span class="mask-line">
+                <span>{line}</span>
+              </span>
+            ))
+          }
+        </h1>
+
+        <p class="reveal mt-6 max-w-[400px] text-[14px] leading-relaxed text-ink-60">
+          {copy} Heavy cotton tees, honest denim and outerwear built to be worn hard and washed often.
+        </p>
+
+        <div class="reveal mt-8 flex flex-wrap items-center gap-3">
+          <a href={primaryHref} class="btn btn-dark" data-lift>{primaryLabel}</a>
+          <a href={secondaryHref} class="btn btn-light" data-lift>{secondaryLabel}</a>
+        </div>
+
+        <dl class="reveal mt-10 grid max-w-[440px] grid-cols-3 gap-4 border-t border-ink/10 pt-6">
+          <div>
+            <dt class="font-display text-[22px] font-bold tracking-[-0.03em] md:text-[26px]">12k</dt>
+            <dd class="mt-0.5 text-[11px] leading-snug text-ink-60">Pieces shipped</dd>
+          </div>
+          <div>
+            <dt class="font-display text-[22px] font-bold tracking-[-0.03em] md:text-[26px]">4.8</dt>
+            <dd class="mt-0.5 text-[11px] leading-snug text-ink-60">Average rating</dd>
+          </div>
+          <div>
+            <dt class="font-display text-[22px] font-bold tracking-[-0.03em] md:text-[26px]">30</dt>
+            <dd class="mt-0.5 text-[11px] leading-snug text-ink-60">Day returns</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="relative">
+        <div class="relative overflow-hidden rounded-[18px] bg-mist md:rounded-[24px]">
+          <div class="aspect-[4/5] w-full overflow-hidden sm:aspect-[5/5.2]">
+            <img
+              src={image}
+              alt="Model wearing a black Kaze graphic t-shirt"
+              width={1200}
+              height={1500}
+              fetchpriority="high"
+              class="img-cover scale-[1.06]"
+              data-parallax="8"
+            />
+          </div>
+        </div>
+
+        <div class="absolute -bottom-4 left-4 right-4 rounded-[14px] border border-ink/10 bg-paper/95 p-4 backdrop-blur-md sm:-bottom-6 sm:left-6 sm:right-auto sm:w-[248px]">
+          <p class="font-display text-[12.5px] font-bold tracking-[-0.01em]">Signal Graphic Tee</p>
+          <p class="mt-0.5 text-[11px] text-ink-60">260gsm heavy cotton, oversized cut</p>
+          <div class="mt-2.5 flex items-center justify-between">
+            <span class="text-[12.5px] font-medium tabular-nums">$42</span>
+            <a href="/product/signal-graphic-tee" class="text-[11.5px] font-medium underline underline-offset-4">
+              Shop now
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="shell">
+    <div class="grid gap-6 border-t border-ink/10 py-7 sm:grid-cols-3 sm:gap-8">
+      {
+        trustPoints.map((point) => (
+          <div class="flex gap-3">
+            <span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-ink" aria-hidden="true" />
+            <div>
+              <p class="font-display text-[12px] font-semibold">{point.title}</p>
+              <p class="mt-1 text-[11.5px] leading-relaxed text-ink-60">{point.copy}</p>
+            </div>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>

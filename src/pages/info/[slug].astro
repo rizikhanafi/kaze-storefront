@@ -1,0 +1,68 @@
+---
+import Base from '../../layouts/Base.astro';
+import { brand } from '../../config';
+import { topics, type Topic } from '../../lib/info-topics';
+
+export function getStaticPaths() {
+  return topics.map((topic) => ({ params: { slug: topic.slug }, props: { topic } }));
+}
+
+interface Props {
+  topic: Topic;
+}
+
+const { topic } = Astro.props;
+---
+
+<Base title={topic.title} description={topic.intro}>
+  <section class="shell py-12 md:py-20">
+    <nav aria-label="Breadcrumb" class="text-[11.5px] text-ink-60">
+      <a href="/" class="hover:text-ink">Home</a>
+      <span class="px-1.5" aria-hidden="true">/</span>
+      <span class="text-ink">{topic.title}</span>
+    </nav>
+
+    <div class="mt-6 grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
+      <div class="lg:sticky lg:top-[110px] lg:self-start">
+        <h1 class="font-display text-[38px] font-extrabold leading-[0.98] tracking-[-0.05em] md:text-[52px]">
+          {topic.title}
+        </h1>
+        <p class="mt-4 max-w-[360px] text-[13.5px] leading-relaxed text-ink-60">{topic.intro}</p>
+        <div class="mt-8 rounded-[14px] border border-ink/10 bg-mist/50 p-5">
+          <p class="text-[11.5px] leading-relaxed text-ink-60">
+            Still stuck? Email
+            <a href={`mailto:${brand.email}`} class="font-medium text-ink underline underline-offset-4">{brand.email}</a>
+            and one of the studio team will reply within a day.
+          </p>
+        </div>
+        <nav class="mt-8 flex flex-wrap gap-2">
+          {
+            topics.map((item) => (
+              <a
+                href={`/info/${item.slug}`}
+                class={`rounded-full border px-3.5 py-1.5 text-[11.5px] transition-colors ${
+                  item.slug === topic.slug
+                    ? 'border-ink bg-ink text-paper'
+                    : 'border-ink/15 text-ink-80 hover:border-ink/40'
+                }`}
+              >
+                {item.title}
+              </a>
+            ))
+          }
+        </nav>
+      </div>
+
+      <div class="space-y-8">
+        {
+          topic.sections.map((section) => (
+            <div class="border-t border-ink/10 pt-6">
+              <h2 class="font-display text-[18px] font-bold tracking-[-0.03em]">{section.heading}</h2>
+              <p class="mt-3 max-w-[520px] text-[13px] leading-relaxed text-ink-60">{section.body}</p>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+</Base>

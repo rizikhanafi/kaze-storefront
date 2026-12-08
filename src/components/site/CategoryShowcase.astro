@@ -1,0 +1,57 @@
+---
+import type { Product } from '../../lib/types';
+import { formatMoney } from '../../lib/store';
+import { BlurFade } from '../ui/BlurFade';
+
+interface Props {
+  products: Product[];
+}
+
+const { products } = Astro.props;
+const items = products.slice(0, 4);
+---
+
+<section class="shell py-8 md:py-12">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="eyebrow">Shop by category</p>
+      <h2 class="mt-4 font-display text-[28px] font-extrabold leading-none tracking-[-0.045em] md:text-[38px]">
+        Find your fit
+      </h2>
+    </div>
+    <a href="/shop" class="border-b border-ink pb-1 font-display text-[12px] font-semibold">All categories</a>
+  </div>
+
+  <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
+    {
+      items.map((product, index) => (
+        <BlurFade client:visible delay={index * 0.06}>
+          <a
+            href={`/shop/${product.categorySlug}`}
+            class={`group relative flex overflow-hidden rounded-[16px] bg-mist ${
+              index === 0 ? 'lg:row-span-2 lg:aspect-[3/4]' : ''
+            }`}
+          >
+            <div class="aspect-[4/5] w-full overflow-hidden">
+              <img
+                src={product.images[0]?.src}
+                alt={product.images[0]?.alt}
+                width={800}
+                height={1000}
+                loading="lazy"
+                class="img-cover transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
+              />
+            </div>
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/75 via-ink/25 to-transparent p-4 pt-14">
+              <p class="font-display text-[15px] font-bold tracking-[-0.02em] text-paper">{product.category}</p>
+              <p class="mt-0.5 text-[11px] text-paper/75">{product.tagline}</p>
+              <p class="mt-2 text-[11.5px] font-medium text-paper">
+                From {formatMoney(product.price)}
+              </p>
+            </div>
+          </a>
+        </BlurFade>
+      ))
+    }
+  </div>
+</section>

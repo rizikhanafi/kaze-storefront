@@ -1,0 +1,124 @@
+---
+import Base from '../../layouts/Base.astro';
+import { ProductGrid } from '../../components/shop/ProductGrid';
+import { getProducts, getCategories } from '../../lib/store';
+import type { Product } from '../../lib/types';
+
+type Mode = 'audience' | 'category' | 'new';
+
+interface Collection {
+  label: string;
+  heading: string;
+  copy: string;
+  image: string;
+  mode: Mode;
+  value: string;
+}
+
+/**
+ * Collections are built inside getStaticPaths because Astro hoists that
+ * function out of the page scope. Props carry everything the page needs.
+ */
+export async function getStaticPaths() {
+  const categories = await getCategories();
+
+  const audience: Collection[] = [
+    {
+      label: 'Men',
+      heading: 'Menswear, built quietly',
+      copy: 'Heavy cotton tees, honest denim and outerwear. Every piece cut to be worn hard and washed often.',
+      image: '/assets/images/editorial/model-black.jpg',
+      mode: 'audience',
+      value: 'men',
+    },
+    {
+      label: 'Women',
+      heading: 'Womenswear, easy layers',
+      copy: 'Soft knits, clean lines and pieces that work with everything already in the wardrobe.',
+      image: '/assets/images/editorial/rack-warm.jpg',
+      mode: 'audience',
+      value: 'women',
+    },
+    {
+      label: 'Kids',
+      heading: 'Small sizes, same fabrics',
+      copy: 'Miniature versions of the studio staples. Same cotton, same construction, fewer buttons.',
+      image: '/assets/images/editorial/rack.jpg',
+      mode: 'audience',
+      value: 'kids',
+    },
+    {
+      label: 'New and featured',
+      heading: 'New and featured',
+      copy: 'The latest batch to leave the studio, plus the pieces the team keeps reaching for.',
+      image: '/assets/images/editorial/hero.jpg',
+      mode: 'new',
+      value: 'new',
+    },
+  ];
+
+  const byCategory: Collection[] = categories.map((category) => ({
+    label: category.name,
+    heading: category.name,
+    copy: category.blurb,
+    image: category.image ?? '/assets/images/editorial/rack.jpg',
+    mode: 'category',
+    value: category.slug,
+  }));
+
+  const seen = new Set<string>();
+  const collections = [...audience, ...byCategory].filter((collection) => {
+    if (seen.has(collection.value)) return false;
+    seen.add(collection.value);
+    return true;
+  });
+
+  return collections.map((collection) => ({
+    params: { collection: collection.value },
+    props: { collection },
+  }));
+}
+
+interface Props {
+  collection: Collection;
+}
+
+const { collection } = Astro.props;
+const products = await getProducts();
+
+const visible: Product[] =
+  collection.mode === 'new'
+    ? products.slice(0, 8)
+    : collection.mode === 'audience'
+      ? products.filter((product) => product.audience === collection.value || product.audience === 'unisex')
+      : products.filter((product) => product.categorySlug === collection.value);
+
+const seen = new Map<string, string>();
+visible.forEach((product) => {
+  if (!seen.has(product.categorySlug)) seen.set(product.categorySlug, product.category);
+});
+const filters = [...seen.entries()].map(([value, label]) => ({ value, label }));
+---
+
+<Base title={collection.label} description={collection.copy} image={collection.image}>
+  <section class="shell pb-6 pt-10 md:pb-10 md:pt-14">
+    <nav aria-label="Breadcrumb" class="text-[11.5px] text-ink-60">
+      <a href="/" class="hover:text-ink">Home</a>
+      <span class="px-1.5" aria-hidden="true">/</span>
+      <a href="/shop" class="hover:text-ink">Shop</a>
+      <span class="px-1.5" aria-hidden="true">/</span>
+      <span class="text-ink">{collection.label}</span>
+    </nav>
+    <div class="mt-6 max-w-[560px]">
+      <p class="eyebrow reveal">Collection</p>
+      <h1 class="reveal mt-4 font-display text-[38px] font-extrabold leading-[0.98] tracking-[-0.05em] md:text-[56px]">
+        {collection.heading}
+      </h1>
+      <p class="reveal mt-4 text-[13.5px] leading-relaxed text-ink-60">{collection.copy}</p>
+    </div>
+  </section>
+
+  <section class="shell pb-16">
+    <ProductGrid client:visible products={visible} filters={filters} />
+  </section>
+</Base>

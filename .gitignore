@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.astro/
+.env
+.env.local
+.env.bak
+.DS_Store
+*.log
+.tmp/
+playwright-report/
+test-results/
+.verify/
+
+# WooCommerce REST credentials written by scripts/setup-local.ps1.
+# This is a live secret, not just machine-specific state.
+.wc-key.json

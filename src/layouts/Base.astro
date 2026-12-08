@@ -1,0 +1,95 @@
+---
+import '../styles/global.css';
+import { brand, navigation } from '../config';
+import { getCategories, getSiteInfo } from '../lib/store';
+import AnnouncementBar from '../components/site/AnnouncementBar.astro';
+import { HeaderBar } from '../components/site/HeaderBar';
+import { SessionKeeper } from '../components/site/SessionKeeper';
+import { CookieNotice } from '../components/site/CookieNotice';
+import Footer from '../components/site/Footer.astro';
+
+interface Props {
+  title?: string;
+  description?: string;
+  image?: string;
+  canonical?: string;
+  /** Hide the announcement bar on focused pages such as checkout. */
+  compact?: boolean;
+}
+
+const {
+  title = 'Everyday clothing, made to last',
+  description = brand.description,
+  image = '/assets/images/editorial/hero.jpg',
+  canonical,
+  compact = false,
+} = Astro.props;
+
+const site = await getSiteInfo();
+
+// Real category names for the search suggestions. Building them from the
+// catalog means a renamed or removed category cannot leave a dead suggestion
+// chip pointing at a search that returns nothing.
+const categories = await getCategories();
+const searchTerms = categories.slice(0, 6).map((category) => category.name);
+
+// `Astro.url.pathname` is the built path, so the header can mark the current
+// section without a client round trip.
+const pathname = Astro.url.pathname.replace(/\/+$/, '') || '/';
+
+const fullTitle = title === site.name ? site.name : `${title} | ${site.name}`;
+const pageUrl = canonical ?? new URL(Astro.url.pathname, Astro.site ?? site.url).href;
+const ogImage = new URL(image, Astro.site ?? site.url).href;
+---
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={pageUrl} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#FCF8F8" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={pageUrl} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <script is:inline>
+      document.documentElement.classList.remove('no-js');
+    </script>
+  </head>
+  <body>
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:text-[13px] focus:text-paper"
+    >
+      Skip to content
+    </a>
+
+    <div class="flex min-h-dvh flex-col">
+      {!compact && <AnnouncementBar />}
+      <HeaderBar client:load items={navigation.primary} pathname={pathname} searchTerms={searchTerms} />
+      <main id="main" class="flex-1">
+        <slot />
+      </main>
+      <Footer />
+    </div>
+
+    <!-- Verifies and slides the stored session on every page, not just checkout. -->
+    <SessionKeeper client:idle />
+    <CookieNotice client:idle />
+
+    <script>
+      import { initMotion } from '../scripts/motion';
+      initMotion();
+    </script>
+  </body>
+</html>
