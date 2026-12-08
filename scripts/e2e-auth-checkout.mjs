@@ -1059,6 +1059,53 @@ try {
     }
     await forgotContext.close();
 
+    // A customer who is still signed in on one device must be able to start a
+    // reset from the account page. That link goes to `/login?reset=1`, which
+    // opens the recovery panel instead of bouncing to the homepage, because a
+    // signed in visitor on plain `/login` is redirected away. Regression guard:
+    // this used to land on the homepage with no way to request a reset at all.
+    const resetIntentContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    const resetIntentPage = await resetIntentContext.newPage();
+    await resetIntentPage.goto(`${base}/login`, { waitUntil: 'load' });
+    await resetIntentPage.waitForTimeout(1800);
+    await resetIntentPage.fill('input[type="email"]', EMAIL);
+    await resetIntentPage.fill('input[type="password"]', PASSWORD);
+    await resetIntentPage.getByRole('button', { name: /^log in$/i }).click();
+    const signedInForReset = await resetIntentPage
+      .waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 25000 })
+      .then(() => true)
+      .catch(() => false);
+    record('signed in before starting a reset', signedInForReset, resetIntentPage.url());
+
+    if (signedInForReset) {
+      // The account page's own link is the thing under test, so follow it.
+      await resetIntentPage.goto(`${base}/account`, { waitUntil: 'load' });
+      await resetIntentPage.waitForTimeout(2200);
+      await resetIntentPage.getByRole('button', { name: /edit details/i }).click();
+      await resetIntentPage.waitForTimeout(700);
+      const resetHref = await resetIntentPage
+        .getByRole('link', { name: /reset it by email/i })
+        .getAttribute('href')
+        .catch(() => null);
+      record('account page reset link keeps the reset intent', resetHref === '/login?reset=1', resetHref ?? 'none');
+
+      await resetIntentPage.goto(`${base}/login?reset=1`, { waitUntil: 'load' });
+      await resetIntentPage.waitForTimeout(2400);
+      record(
+        'signed in customer can still start a password reset',
+        resetIntentPage.url().includes('/login'),
+        resetIntentPage.url(),
+      );
+      record(
+        'reset link opens the recovery panel, not the sign in form',
+        (await resetIntentPage
+          .getByText(/we will send you a link/i)
+          .count()
+          .catch(() => 0)) > 0,
+      );
+    }
+    await resetIntentContext.close();
+
     // An unknown address must get the identical answer, or the endpoint becomes a
     // way to find out who shops here. Both requests are compared directly.
     //

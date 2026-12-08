@@ -58,6 +58,21 @@ export function AuthForm({ next, initialMode = 'signin' }: Props) {
 
   /** Forgot password panel, separate from the sign in form. */
   const [resetting, setResetting] = useState(false);
+
+  /**
+   * Opens straight on the forgot password panel when the link says
+   * `?reset=1`, which is what the account page's "Reset it by email" link uses.
+   *
+   * This also suppresses the "already signed in, go away" redirect below. A
+   * customer who cannot remember their password is often still signed in on
+   * one device, and bouncing them to the homepage left them with no way to
+   * start a reset at all.
+   */
+  const [resetIntent] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('reset') === '1',
+  );
   const [resetPending, setResetPending] = useState(false);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [resetError, setResetError] = useState<string | null>(null);
@@ -67,17 +82,20 @@ export function AuthForm({ next, initialMode = 'signin' }: Props) {
   useEffect(() => {
     setTarget(resolveNext(next));
     setMode(resolveMode(initialMode));
-  }, [next, initialMode]);
+    if (resetIntent) setResetting(true);
+  }, [next, initialMode, resetIntent]);
 
-  // Already signed in (for example by another tab): go straight on.
+  // Already signed in (for example by another tab): go straight on, unless the
+  // customer explicitly asked for a password reset, which must stay reachable.
   useEffect(() => {
+    if (resetIntent) return;
     const unsubscribe = session.subscribe((state) => {
       if (state.ready && state.user) {
         window.location.replace(target);
       }
     });
     return unsubscribe;
-  }, [target]);
+  }, [target, resetIntent]);
 
   const update =
     (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) => {

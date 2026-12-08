@@ -621,7 +621,10 @@ export function AccountView() {
 
                 <p className="mt-2.5 text-[10.5px] leading-relaxed text-ink-40">
                   Changing your password signs out every other device. Forgot it instead?{' '}
-                  <a href="/login" className="underline underline-offset-4 hover:text-ink">
+                  <a
+                    href="/login?reset=1"
+                    className="underline underline-offset-4 hover:text-ink"
+                  >
                     Reset it by email
                   </a>
                   .

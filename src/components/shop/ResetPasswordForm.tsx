@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Loader2, Lock } from 'lucide-react';
 import { AuthError, resetPassword } from '../../lib/auth';
+import { session } from '../../lib/auth-store';
 
 /** Minimum length, matching the WordPress and mu-plugin rule. */
 const MIN_LENGTH = 8;
@@ -76,6 +77,11 @@ export function ResetPasswordForm() {
     setPending(true);
     try {
       const message = await resetPassword({ ...params, password });
+      // The reset revoked every token issued before it, including the one in
+      // this browser. Clearing it here means the "Log in" button below goes to
+      // the sign in form instead of bouncing off the homepage, which is what a
+      // still-present stale session would do.
+      session.signOut();
       setDone(message);
     } catch (caught) {
       const authError = caught as AuthError;
@@ -128,7 +134,7 @@ export function ResetPasswordForm() {
           This page needs the full link from your reset email. Open the link again, or request a new
           one.
         </p>
-        <a href="/login" className="btn btn-dark mt-7">
+        <a href="/login?reset=1" className="btn btn-dark mt-7">
           Request a new link
         </a>
       </div>
