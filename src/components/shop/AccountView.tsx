@@ -237,7 +237,13 @@ export function AccountView() {
   const [expanded, setExpanded] = useState<number | null>(null);
 
   const [profile, setProfile] = useState<AuthUser | null>(null);
-  const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '' });
+  const [form, setForm] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    currentPassword: '',
+  });
   /** Which order line is currently showing its review form, if any. */
   const [reviewing, setReviewing] = useState<string | null>(null);
   /** Per-line confirmation text after a review is posted. */
@@ -265,6 +271,7 @@ export function AccountView() {
           lastName: user.lastName,
           email: user.email,
           password: '',
+          currentPassword: '',
         });
       })
       .catch((error: AccountError) => setProfileError(error.message));
@@ -282,11 +289,18 @@ export function AccountView() {
     setProfileError(null);
     setSaved(false);
 
+    const changingPassword = form.password.length > 0;
+
     const errors: Record<string, string> = {};
     if (form.firstName.trim().length < 2) errors.firstName = 'Enter your first name.';
     if (form.lastName.trim().length < 2) errors.lastName = 'Enter your last name.';
     if (!EMAIL_RE.test(form.email.trim())) errors.email = 'Enter a valid email address.';
-    if (form.password && form.password.length < 8) errors.password = 'Use at least 8 characters.';
+    if (changingPassword && form.password.length < 8) errors.password = 'Use at least 8 characters.';
+    // The server enforces this too, but catching it here means a typo does not
+    // cost a round trip and a "wrong password" message that reads like an attack.
+    if (changingPassword && !form.currentPassword) {
+      errors.currentPassword = 'Enter your current password to set a new one.';
+    }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
@@ -295,15 +309,38 @@ export function AccountView() {
 
     setSaving(true);
     try {
-      const user = await updateProfile(token, form);
-      // Keep the header and checkout prefill in sync with the saved details.
-      session.set(user, token);
-      setProfile(user);
-      setForm((previous) => ({ ...previous, password: '' }));
+      const result = await updateProfile(token, {
+        firstName: form.firstName,
+        lastName: form.lastName,
+        email: form.email,
+        password: form.password,
+        currentPassword: form.currentPassword,
+      });
+
+      // A password change invalidates every token issued before it, including
+      // the one that made this request, so the server hands back a new one. Use
+      // it, or the next request signs the customer out of their own account.
+      if (result.token) {
+        session.set(result.user, result.token);
+      } else {
+        // Keep the header and checkout prefill in sync with the saved details.
+        session.set(result.user, token);
+      }
+
+      setProfile(result.user);
+      setForm((previous) => ({ ...previous, password: '', currentPassword: '' }));
       setSaved(true);
     } catch (error) {
       const accountError = error as AccountError;
-      setProfileError(accountError.message || 'Could not save your details. Try again.');
+      // A wrong current password belongs under the field, not in a banner, so
+      // the customer can see which box to fix.
+      if (accountError.code === 'kaze_current_password_invalid') {
+        setFieldErrors((previous) => ({ ...previous, currentPassword: accountError.message }));
+      } else if (accountError.code === 'kaze_current_password_required') {
+        setFieldErrors((previous) => ({ ...previous, currentPassword: accountError.message }));
+      } else {
+        setProfileError(accountError.message || 'Could not save your details. Try again.');
+      }
     } finally {
       setSaving(false);
     }
@@ -542,21 +579,54 @@ export function AccountView() {
                 )}
               </label>
 
-              <label className="block">
-                <span className="mb-1.5 block text-[11.5px] font-medium">New password</span>
-                <input
-                  type="password"
-                  value={form.password}
-                  onChange={update('password')}
-                  autoComplete="new-password"
-                  placeholder="Leave blank to keep your current password"
-                  aria-invalid={Boolean(fieldErrors.password)}
-                  className="field field-square !py-3 !text-[12.5px]"
-                />
-                {fieldErrors.password && (
-                  <span className="mt-1 block text-[10.5px] text-red-700">{fieldErrors.password}</span>
-                )}
-              </label>
+              <div className="border-t border-ink/10 pt-4">
+                <p className="text-[11.5px] font-medium">Change password</p>
+                <p className="mt-1 text-[10.5px] leading-relaxed text-ink-60">
+                  Leave both boxes empty to keep your current password.
+                </p>
+
+                <label className="mt-3 block">
+                  <span className="mb-1.5 block text-[11.5px] font-medium">Current password</span>
+                  <input
+                    type="password"
+                    value={form.currentPassword}
+                    onChange={update('currentPassword')}
+                    autoComplete="current-password"
+                    placeholder="Confirm it is you"
+                    aria-invalid={Boolean(fieldErrors.currentPassword)}
+                    className="field field-square !py-3 !text-[12.5px]"
+                  />
+                  {fieldErrors.currentPassword && (
+                    <span className="mt-1 block text-[10.5px] text-red-700">
+                      {fieldErrors.currentPassword}
+                    </span>
+                  )}
+                </label>
+
+                <label className="mt-3 block">
+                  <span className="mb-1.5 block text-[11.5px] font-medium">New password</span>
+                  <input
+                    type="password"
+                    value={form.password}
+                    onChange={update('password')}
+                    autoComplete="new-password"
+                    placeholder="At least 8 characters"
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    className="field field-square !py-3 !text-[12.5px]"
+                  />
+                  {fieldErrors.password && (
+                    <span className="mt-1 block text-[10.5px] text-red-700">{fieldErrors.password}</span>
+                  )}
+                </label>
+
+                <p className="mt-2.5 text-[10.5px] leading-relaxed text-ink-40">
+                  Changing your password signs out every other device. Forgot it instead?{' '}
+                  <a href="/login" className="underline underline-offset-4 hover:text-ink">
+                    Reset it by email
+                  </a>
+                  .
+                </p>
+              </div>
 
               <button type="submit" disabled={saving} className="btn btn-dark">
                 {saving ? (

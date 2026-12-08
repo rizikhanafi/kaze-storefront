@@ -119,6 +119,12 @@ export interface SignUpInput {
   lastName: string;
   email: string;
   password: string;
+  /**
+   * Honeypot. The form renders this input off screen, so a real customer never
+   * fills it. The endpoint discards any submission that does, without telling
+   * the bot why.
+   */
+  website?: string;
 }
 
 /**
@@ -133,6 +139,7 @@ export async function signUp(input: SignUpInput): Promise<SignInResult> {
     last_name: input.lastName.trim(),
     email: input.email.trim(),
     password: input.password,
+    website: input.website ?? '',
   });
 
   const token = (payload as { token?: string } | null)?.token;
@@ -269,4 +276,35 @@ export async function fetchProfile(token: string): Promise<AuthUser | null> {
     lastName: data.last_name || '',
     displayName: data.name || data.slug || 'Customer',
   };
+}
+
+/**
+ * Asks WordPress to email a password reset link.
+ *
+ * The endpoint answers the same way whether or not the address has an account,
+ * so this cannot be used to discover who shops here. The caller shows that
+ * generic message rather than pretending to know more.
+ */
+export async function requestPasswordReset(email: string): Promise<string> {
+  const payload = await post<{ message?: string }>('kaze/v1/password/request', {
+    email: email.trim(),
+  });
+
+  return payload?.message || 'If that email has an account, a reset link is on its way.';
+}
+
+/**
+ * Spends a reset key and sets a new password.
+ *
+ * The key and login come from the link in the email, which is why they are
+ * passed through rather than looked up. On success every existing session is
+ * invalidated server side, so anyone else holding the old token is signed out.
+ */
+export async function resetPassword(input: {
+  key: string;
+  login: string;
+  password: string;
+}): Promise<string> {
+  const payload = await post<{ message?: string }>('kaze/v1/password/reset', input);
+  return payload?.message || 'Your password has been changed. Sign in with the new one.';
 }

@@ -918,6 +918,275 @@ try {
     );
 
     /* -------------------------------------------------------------------- */
+    /* Password change requires the current password                        */
+    /* -------------------------------------------------------------------- */
+    await page.goto(`${base}/account`, { waitUntil: 'load' });
+    await page.waitForTimeout(2200);
+    await page.getByRole('button', { name: /edit details/i }).click();
+    await page.waitForTimeout(700);
+
+    const currentPasswordField = page.locator('input[autocomplete="current-password"]');
+    record(
+      'edit details asks for the current password',
+      (await currentPasswordField.count()) === 1,
+    );
+
+    // A stolen session token must not be enough to take the account over, so the
+    // server has to refuse a new password that is not backed by the old one.
+    const tokenBeforeChange = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('kaze-session-v1');
+      return raw ? JSON.parse(raw).token : null;
+    });
+
+    await page.fill('input[autocomplete="new-password"]', 'ChangedPass456!');
+    await page.getByRole('button', { name: /save changes/i }).click();
+    await page.waitForTimeout(900);
+    const blankCurrentBlocked = await page
+      .getByText(/enter your current password to set a new one/i)
+      .first()
+      .isVisible()
+      .catch(() => false);
+    record('blank current password is refused before any request', blankCurrentBlocked);
+
+    await currentPasswordField.fill('DefinitelyNotThePassword1!');
+    await page.getByRole('button', { name: /save changes/i }).click();
+    const wrongCurrentRejected = await page
+      .getByText(/that is not your current password/i)
+      .first()
+      .waitFor({ state: 'visible', timeout: 20000 })
+      .then(() => true)
+      .catch(() => false);
+    record('wrong current password is rejected', wrongCurrentRejected);
+
+    // With the right current password it must succeed, and because the change
+    // revokes every earlier token the page must swap in the new one rather than
+    // signing the customer out of the tab they are using.
+    await currentPasswordField.fill(PASSWORD);
+    await page.getByRole('button', { name: /save changes/i }).click();
+    const passwordSaved = await page
+      .getByText(/your details have been saved/i)
+      .first()
+      .waitFor({ state: 'visible', timeout: 20000 })
+      .then(() => true)
+      .catch(() => false);
+    record('password changes with the correct current password', passwordSaved);
+
+    const tokenAfterChange = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('kaze-session-v1');
+      return raw ? JSON.parse(raw).token : null;
+    });
+    record(
+      'password change swaps in a fresh session token',
+      Boolean(tokenAfterChange) && tokenAfterChange !== tokenBeforeChange,
+    );
+
+    // The account must still load with the new token: if the server revoked it
+    // and the client kept the old one, this reload would bounce to /login.
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForTimeout(2200);
+    record(
+      'account still reachable after changing the password',
+      page.url().includes('/account'),
+      page.url(),
+    );
+
+    // Sign out and prove the new password is the one that now works, then put the
+    // suite's password back so the account is left as it was found.
+    await page.goto(`${base}/`, { waitUntil: 'load' });
+    await page.waitForTimeout(1400);
+    const menuAfterChange = page.getByRole('button', { name: /Renamed|E2e|Buyer|Dbg/i }).first();
+    if (await menuAfterChange.isVisible().catch(() => false)) {
+      await menuAfterChange.click();
+      await page.getByRole('menuitem', { name: /sign out/i }).click();
+      await page.waitForTimeout(500);
+    }
+
+    const changedLogin = await browser.newContext({ ignoreHTTPSErrors: true });
+    const changedPage = await changedLogin.newPage();
+    await changedPage.goto(`${base}/login`, { waitUntil: 'load' });
+    await changedPage.waitForTimeout(1600);
+    await changedPage.fill('input[type="email"]', EMAIL);
+    await changedPage.fill('input[type="password"]', 'ChangedPass456!');
+    await changedPage.getByRole('button', { name: /^log in$/i }).click();
+    const newPasswordWorks = await changedPage
+      .waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 25000 })
+      .then(() => true)
+      .catch(() => false);
+    record('the new password signs in', newPasswordWorks, changedPage.url());
+
+    // Restore the original password through the account form.
+    if (newPasswordWorks) {
+      await changedPage.goto(`${base}/account`, { waitUntil: 'load' });
+      await changedPage.waitForTimeout(2200);
+      await changedPage.getByRole('button', { name: /edit details/i }).click();
+      await changedPage.waitForTimeout(600);
+      await changedPage.fill('input[autocomplete="current-password"]', 'ChangedPass456!');
+      await changedPage.fill('input[autocomplete="new-password"]', PASSWORD);
+      await changedPage.getByRole('button', { name: /save changes/i }).click();
+      await changedPage
+        .getByText(/your details have been saved/i)
+        .first()
+        .waitFor({ state: 'visible', timeout: 20000 })
+        .catch(() => {});
+    }
+    await changedLogin.close();
+
+    /* -------------------------------------------------------------------- */
+    /* Password reset by email                                              */
+    /* -------------------------------------------------------------------- */
+
+    // The sign in panel must offer recovery, since a customer who has forgotten
+    // their password has no other way back in.
+    const forgotContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    const forgotPage = await forgotContext.newPage();
+    await forgotPage.goto(`${base}/login`, { waitUntil: 'load' });
+    await forgotPage.waitForTimeout(1800);
+    const forgotLink = forgotPage.getByRole('button', { name: /forgot your password/i });
+    record('login offers a password reset link', await forgotLink.isVisible().catch(() => false));
+
+    if (await forgotLink.isVisible().catch(() => false)) {
+      await forgotLink.click();
+      await forgotPage.waitForTimeout(600);
+      await forgotPage.fill('input[type="email"]', EMAIL);
+      await forgotPage.getByRole('button', { name: /send reset link/i }).click();
+      const resetSent = await forgotPage
+        .getByText(/if that email has an account/i)
+        .first()
+        .waitFor({ state: 'visible', timeout: 20000 })
+        .then(() => true)
+        .catch(() => false);
+      record('reset request answers without revealing whether the account exists', resetSent);
+    }
+    await forgotContext.close();
+
+    // An unknown address must get the identical answer, or the endpoint becomes a
+    // way to find out who shops here. Both requests are compared directly.
+    //
+    // Issued from the page rather than from Node for two reasons: the local
+    // WordPress uses a self-signed certificate Node's fetch rejects, and going
+    // through the browser also exercises the CORS headers this endpoint needs.
+    const { readFileSync } = await import('node:fs');
+    const envText = readFileSync('.env', 'utf8');
+    const wpBase = (envText.match(/^PUBLIC_WP_URL=(.+)$/m)?.[1] ?? '').trim().replace(/\/+$/, '');
+
+    if (wpBase) {
+      const answers = await page.evaluate(
+        async ({ origin, known, unknown }) => {
+          const ask = async (email) => {
+            try {
+              const response = await fetch(`${origin}/wp-json/kaze/v1/password/request`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ email }),
+              });
+              const body = await response.json().catch(() => null);
+              return { status: response.status, message: body?.message ?? '' };
+            } catch (error) {
+              return { status: 0, message: String(error) };
+            }
+          };
+          return { known: await ask(known), unknown: await ask(unknown) };
+        },
+        { origin: wpBase, known: EMAIL, unknown: `nobody-${stamp}@example.com` },
+      );
+
+      record(
+        'reset request does not reveal whether an account exists',
+        answers.known.status === 200 &&
+          answers.unknown.status === 200 &&
+          answers.known.message === answers.unknown.message,
+        `known ${answers.known.status}, unknown ${answers.unknown.status}`,
+      );
+    } else {
+      record('reset request does not reveal whether an account exists', false, 'PUBLIC_WP_URL unset');
+    }
+
+    // The reset page must explain a broken link instead of failing on submit.
+    const brokenReset = await browser.newContext({ ignoreHTTPSErrors: true });
+    const brokenPage = await brokenReset.newPage();
+    await brokenPage.goto(`${base}/reset-password`, { waitUntil: 'load' });
+    await brokenPage.waitForTimeout(1600);
+    const incomplete = await brokenPage
+      .getByText(/link incomplete/i)
+      .first()
+      .isVisible()
+      .catch(() => false);
+    record('reset page explains an incomplete link', incomplete);
+
+    // With a key and login present it must show the form rather than the notice.
+    await brokenPage.goto(`${base}/reset-password?key=abc123&login=someone`, {
+      waitUntil: 'load',
+    });
+    await brokenPage.waitForTimeout(1600);
+    const resetFormShown = await brokenPage
+      .getByRole('heading', { name: /choose a new password/i })
+      .isVisible()
+      .catch(() => false);
+    record('reset page shows the form when the link is complete', resetFormShown);
+    await brokenReset.close();
+
+    /* -------------------------------------------------------------------- */
+    /* Crawlability: robots.txt and the sitemap                             */
+    /* -------------------------------------------------------------------- */
+    const robotsResponse = await page.goto(`${base}/robots.txt`, { waitUntil: 'load' });
+    const robotsText = (await page.textContent('body')) ?? '';
+    record(
+      'robots.txt is served',
+      robotsResponse?.status() === 200 && /User-agent: \*/i.test(robotsText),
+      `HTTP ${robotsResponse?.status()}`,
+    );
+    record(
+      'robots.txt points at an absolute sitemap URL',
+      /Sitemap: https?:\/\/[^\s]+\/sitemap-index\.xml/.test(robotsText),
+      robotsText.match(/Sitemap: .*/)?.[0] ?? 'no sitemap line',
+    );
+    record(
+      'robots.txt keeps private pages out of the index',
+      ['/account', '/checkout', '/cart', '/login', '/reset-password'].every((path) =>
+        robotsText.includes(`Disallow: ${path}`),
+      ),
+    );
+
+    const sitemapResponse = await page.goto(`${base}/sitemap-index.xml`, { waitUntil: 'load' });
+    const sitemapIndex = (await page.textContent('body')) ?? '';
+    record(
+      'sitemap index is served',
+      sitemapResponse?.status() === 200 && /<sitemapindex/.test(sitemapIndex),
+      `HTTP ${sitemapResponse?.status()}`,
+    );
+
+    const sitemapChild = sitemapIndex.match(/<loc>([^<]+)<\/loc>/)?.[1];
+    if (sitemapChild) {
+      // The index lists absolute URLs built from SITE_URL, which is the dev server
+      // port even when the suite runs against a preview port. Point the child at
+      // the origin under test so this checks the sitemap's contents rather than
+      // whether two ports happen to match.
+      const childUrl = new URL(sitemapChild);
+      childUrl.protocol = new URL(base).protocol;
+      childUrl.host = new URL(base).host;
+
+      const childResponse = await page.goto(childUrl.href, { waitUntil: 'load' });
+      const childText = (await page.textContent('body')) ?? '';
+      const locs = [...childText.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+      record(
+        'sitemap lists the catalog',
+        childResponse?.status() === 200 && locs.some((loc) => /\/product\//.test(loc)),
+        `${locs.length} URLs`,
+      );
+      const leaked = ['/account', '/cart', '/checkout', '/login', '/reset-password', '/404'].filter(
+        (path) => locs.some((loc) => new URL(loc).pathname.replace(/\/+$/, '') === path),
+      );
+      record(
+        'sitemap excludes signed in and error pages',
+        leaked.length === 0,
+        leaked.join(', ') || 'none',
+      );
+    } else {
+      record('sitemap lists the catalog', false, 'no child sitemap in the index');
+      record('sitemap excludes signed in and error pages', false, 'no child sitemap');
+    }
+
+    /* -------------------------------------------------------------------- */
     /* Announcement bar follows WooCommerce's store notice                  */
     /* -------------------------------------------------------------------- */
 
@@ -995,7 +1264,11 @@ try {
       // The promo code checks deliberately submit invalid and expired codes, and
       // WooCommerce answers 400 for each. Filtered by endpoint, not by status, so
       // a real 400 elsewhere still fails the run.
-      !/status of 400.*cart\/apply-coupon/i.test(text),
+      !/status of 400.*cart\/apply-coupon/i.test(text) &&
+      // The password checks deliberately send a wrong current password (403) and
+      // a bad reset key (400). Filtered by endpoint so a genuine failure
+      // elsewhere is still reported.
+      !/status of (400|403).*kaze\/v1\/(account|password)/i.test(text),
   );
   record('no console errors', relevant.length === 0, relevant.slice(0, 2).join(' | '));
   await browser.close();

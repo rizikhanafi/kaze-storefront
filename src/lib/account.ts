@@ -248,18 +248,39 @@ export interface ProfileUpdate {
   email: string;
   /** Blank means "keep the current password". */
   password?: string;
+  /**
+   * Required whenever `password` is set. A session token is not proof of
+   * identity, so the server verifies this before changing the password.
+   */
+  currentPassword?: string;
+}
+
+/** Result of saving the profile. A password change also returns a fresh token. */
+export interface ProfileUpdateResult {
+  user: AuthUser;
+  /**
+   * Present only when the password was changed. Every token issued before the
+   * change is rejected server side, so the old one is dead and must be replaced
+   * or the customer is signed out of the tab they just used.
+   */
+  token?: string;
 }
 
 /** Saves the customer's profile and returns the updated record. */
-export async function updateProfile(token: string, input: ProfileUpdate): Promise<AuthUser> {
-  const data = await request<{ user: AuthUser }>('account', token, {
+export async function updateProfile(
+  token: string,
+  input: ProfileUpdate,
+): Promise<ProfileUpdateResult> {
+  const data = await request<{ user: AuthUser; token?: string }>('account', token, {
     method: 'PUT',
     body: JSON.stringify({
       first_name: input.firstName.trim(),
       last_name: input.lastName.trim(),
       email: input.email.trim(),
       password: input.password ?? '',
+      current_password: input.currentPassword ?? '',
     }),
   });
-  return data.user;
+
+  return { user: data.user, token: data.token };
 }

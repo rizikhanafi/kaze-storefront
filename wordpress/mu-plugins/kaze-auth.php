@@ -15,6 +15,226 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * Returns the caller's IP address, used as a rate limit key.
+ *
+ * `REMOTE_ADDR` is the only value the client cannot forge, so it is the default.
+ * Behind a proxy or CDN every request appears to come from the proxy, which
+ * would throttle all shoppers as one. Set `kaze_trust_forwarded_for` to true in
+ * that case, but only when the proxy is known to overwrite `X-Forwarded-For`:
+ * trusting it unconditionally lets a client pick its own rate limit key.
+ *
+ * @return string IP address, or `unknown` when it cannot be determined.
+ */
+function kaze_client_ip() {
+	$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
+
+	if ( apply_filters( 'kaze_trust_forwarded_for', false ) && ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
+		$forwarded = explode( ',', sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) );
+		$candidate = trim( (string) $forwarded[0] );
+		if ( filter_var( $candidate, FILTER_VALIDATE_IP ) ) {
+			$ip = $candidate;
+		}
+	}
+
+	return '' !== $ip ? $ip : 'unknown';
+}
+
+/**
+ * Counts one attempt against a fixed window.
+ *
+ * A fixed window is used rather than a rolling one: the clock starts at the
+ * first attempt and does not move while the window is open, so hammering the
+ * endpoint cannot extend its own lockout indefinitely.
+ *
+ * Transients are used so this works on a plain install with no object cache,
+ * and so the counters expire on their own.
+ *
+ * @param string $action     Group name, so limits do not collide.
+ * @param string $identifier Who is being limited, usually an IP or an email.
+ * @param int    $limit      Attempts allowed inside one window.
+ * @param int    $window     Window length in seconds.
+ * @return bool True when the attempt is allowed, false when it is over the limit.
+ */
+function kaze_throttle( $action, $identifier, $limit, $window ) {
+	if ( $limit <= 0 ) {
+		return true;
+	}
+
+	$key   = 'kaze_thr_' . md5( $action . '|' . $identifier );
+	$state = get_transient( $key );
+
+	if ( ! is_array( $state ) || ! isset( $state['count'], $state['start'] ) ) {
+		$state = array( 'count' => 0, 'start' => time() );
+	}
+
+	if ( time() - (int) $state['start'] >= $window ) {
+		$state = array( 'count' => 0, 'start' => time() );
+	}
+
+	if ( (int) $state['count'] >= $limit ) {
+		return false;
+	}
+
+	++$state['count'];
+	set_transient( $key, $state, $window );
+
+	return true;
+}
+
+/**
+ * The standard "slow down" response.
+ *
+ * @return WP_Error
+ */
+function kaze_rate_limited() {
+	return new WP_Error(
+		'kaze_rate_limited',
+		'Too many attempts from this connection. Try again later.',
+		array( 'status' => 429 )
+	);
+}
+
+/**
+ * Whether new customer accounts may be created.
+ *
+ * Registration is open by default, because a store that cannot take new
+ * customers is not much of a store. Closing it is a setting rather than a code
+ * change:
+ *
+ *   wp option update kaze_registration_open no
+ *
+ * Filter `kaze_registration_open` to control it from code instead.
+ *
+ * @return bool
+ */
+function kaze_registration_is_open() {
+	return (bool) apply_filters( 'kaze_registration_open', 'no' !== get_option( 'kaze_registration_open', 'yes' ) );
+}
+
+/**
+ * Permission callback for the register route.
+ *
+ * Returning a `WP_Error` here means a closed store rejects sign ups before any
+ * of the field validation runs, with a 403 rather than a confusing field error.
+ *
+ * @return bool|WP_Error
+ */
+function kaze_registration_permitted() {
+	if ( ! kaze_registration_is_open() ) {
+		return new WP_Error(
+			'kaze_registration_closed',
+			'New accounts are closed at the moment.',
+			array( 'status' => 403 )
+		);
+	}
+
+	return true;
+}
+
+/**
+ * Base URL of the storefront, used to build links that go in emails.
+ *
+ * The password reset email must link to the Astro site, not to `wp-login.php`:
+ * a customer who has never seen wp-admin should not be sent there.
+ *
+ * Order of preference:
+ *
+ *  1. `kaze_storefront_url`, for an explicit setting.
+ *  2. The request's `Origin`, but only when it is already an allowed CORS
+ *     origin. That keeps local development working against localhost with no
+ *     extra configuration, and an attacker cannot point the link elsewhere.
+ *  3. `home_url()`, the safe fallback.
+ *
+ * @param WP_REST_Request|null $request Incoming request.
+ * @return string URL without a trailing slash.
+ */
+function kaze_storefront_url( $request = null ) {
+	$url = (string) apply_filters( 'kaze_storefront_url', '' );
+
+	if ( '' === $url && $request instanceof WP_REST_Request ) {
+		$origin = (string) $request->get_header( 'origin' );
+		if ( '' !== $origin && in_array( $origin, get_allowed_http_origins(), true ) ) {
+			$url = $origin;
+		}
+	}
+
+	if ( '' === $url ) {
+		$url = home_url();
+	}
+
+	return untrailingslashit( $url );
+}
+
+/**
+ * Issues a JWT for a user.
+ *
+ * JWT Auth's `generate_token( $user, false )` returns the full response
+ * envelope, but older builds returned a bare string and some return a
+ * `WP_REST_Response`, so all three shapes are handled here in one place rather
+ * than three times.
+ *
+ * @param WP_User $user User record.
+ * @return string Token, or an empty string when the plugin is unavailable.
+ */
+function kaze_issue_token( $user ) {
+	if ( ! class_exists( '\JWTAuth\Auth' ) ) {
+		return '';
+	}
+
+	$jwt_auth     = new \JWTAuth\Auth();
+	$token_result = $jwt_auth->generate_token( $user, false );
+
+	if ( is_array( $token_result ) && ! empty( $token_result['data']['token'] ) ) {
+		return (string) $token_result['data']['token'];
+	}
+
+	if ( $token_result instanceof WP_REST_Response ) {
+		$data = $token_result->get_data();
+		if ( is_array( $data ) && ! empty( $data['data']['token'] ) ) {
+			return (string) $data['data']['token'];
+		}
+	}
+
+	if ( is_string( $token_result ) && '' !== $token_result ) {
+		return $token_result;
+	}
+
+	return '';
+}
+
+/**
+ * Rejects tokens issued before the customer last changed their password.
+ *
+ * Without this, a password change is cosmetic: the old token keeps working for
+ * its full thirty days, so someone who resets a password because they think
+ * their account was accessed has not actually evicted the other party.
+ *
+ * The comparison is `<` rather than `<=` on purpose. The new token is issued in
+ * the same second the timestamp is written, so it must survive its own check,
+ * while every token issued before that second is rejected.
+ */
+add_filter(
+	'jwt_auth_extra_token_check',
+	function ( $message, $user, $token, $payload ) {
+		$changed = (int) get_user_meta( $user->ID, 'kaze_password_changed', true );
+
+		if ( $changed <= 0 ) {
+			return $message;
+		}
+
+		$issued = isset( $payload->iat ) ? (int) $payload->iat : 0;
+
+		if ( $issued > 0 && $issued < $changed ) {
+			return 'Your password was changed. Sign in again.';
+		}
+
+		return $message;
+	},
+	10,
+	4
+);
+
+/**
  * Registers the /kaze/v1/register route.
  */
 add_action(
@@ -26,7 +246,7 @@ add_action(
 			array(
 				'methods'             => 'POST',
 				'callback'            => 'kaze_register_customer',
-				'permission_callback' => '__return_true',
+				'permission_callback' => 'kaze_registration_permitted',
 				'args'                => array(
 					'email'      => array(
 						'required'          => true,
@@ -57,10 +277,41 @@ add_action(
 /**
  * Creates a customer account and returns a JWT for it.
  *
+ * Rate limited per IP address. Sign up is the one endpoint that lets an
+ * anonymous caller write to the database, so without a limit it is a cheap way
+ * to fill the users table with junk accounts.
+ *
  * @param WP_REST_Request $request Incoming request.
  * @return WP_REST_Response|WP_Error
  */
 function kaze_register_customer( WP_REST_Request $request ) {
+	// Honeypot. The storefront renders this field hidden from people but visible
+	// to naive form fillers, which fill every input they find. A filled field is
+	// silently accepted so the bot does not learn to adapt, but nothing is
+	// created. Checked before the throttle so a bot that trips it does not
+	// consume the allowance of a real customer behind the same address.
+	$honeypot = (string) $request->get_param( 'website' );
+	if ( '' !== trim( $honeypot ) ) {
+		return new WP_REST_Response(
+			array(
+				'success' => true,
+				'message' => 'Account created.',
+			),
+			201
+		);
+	}
+
+	// Two limits, because they stop different things: the IP limit slows a single
+	// host creating many accounts, and the longer window stops a slow trickle
+	// that stays under the burst limit.
+	$ip = kaze_client_ip();
+	if (
+		! kaze_throttle( 'register_burst', $ip, 5, 10 * MINUTE_IN_SECONDS ) ||
+		! kaze_throttle( 'register_slow', $ip, 20, DAY_IN_SECONDS )
+	) {
+		return kaze_rate_limited();
+	}
+
 	$email      = (string) $request->get_param( 'email' );
 	$password   = (string) $request->get_param( 'password' );
 	$first_name = (string) $request->get_param( 'first_name' );
@@ -142,22 +393,9 @@ function kaze_register_customer( WP_REST_Request $request ) {
 	);
 
 	// Sign the new customer in straight away so checkout can continue.
-	// JWT Auth's Auth::generate_token( WP_User, false ) returns the full response
-	// envelope as an array: { success, statusCode, code, message, data: { token } }.
-	if ( class_exists( '\JWTAuth\Auth' ) ) {
-		$jwt_auth = new \JWTAuth\Auth();
-		$token_result = $jwt_auth->generate_token( $user, false );
-
-		if ( is_array( $token_result ) && ! empty( $token_result['data']['token'] ) ) {
-			$response['token'] = $token_result['data']['token'];
-		} elseif ( $token_result instanceof WP_REST_Response ) {
-			$token_data = $token_result->get_data();
-			if ( is_array( $token_data ) && ! empty( $token_data['data']['token'] ) ) {
-				$response['token'] = $token_data['data']['token'];
-			}
-		} elseif ( is_string( $token_result ) && $token_result ) {
-			$response['token'] = $token_result;
-		}
+	$token = kaze_issue_token( $user );
+	if ( '' !== $token ) {
+		$response['token'] = $token;
 	}
 
 	return new WP_REST_Response( $response, 201 );
@@ -186,7 +424,7 @@ add_filter(
 );
 
 /**
- * Trusts the local storefront as a CORS origin.
+ * Trusts the storefront as a CORS origin.
  *
  * WooCommerce's Store API replaces WordPress's CORS handler with its own, and
  * only sends `Access-Control-Allow-Origin` when the request carries a valid
@@ -194,23 +432,86 @@ add_filter(
  * has no token yet, so without this the browser blocks the response and the
  * whole checkout fails before it starts.
  *
- * Only the development storefront origins are added, so this does not open the
- * API to arbitrary sites. Filter `kaze_allowed_origins` to change the list.
+ * Two ways to add a deployed storefront:
+ *
+ *  - `kaze_allowed_origins` (filter) or the `kaze_allowed_origins` option: exact
+ *    origins. Use this for production, for example
+ *    `https://shop.example.com`.
+ *  - `kaze_allowed_origin_suffixes` (filter) or the matching option: hostname
+ *    suffixes. Vercel gives every branch and pull request its own hostname
+ *    (`kaze-git-branch-user.vercel.app`), and `is_allowed_http_origins()` does
+ *    an exact `in_array()`, so previews cannot be listed individually.
+ *
+ * Only the development origins are trusted out of the box, so this does not open
+ * the API to arbitrary sites.
  */
 add_filter(
 	'allowed_http_origins',
 	function ( $origins ) {
-		$extra = apply_filters(
-			'kaze_allowed_origins',
-			array(
+		$configured = (array) get_option( 'kaze_allowed_origins', array() );
+
+		// Development origins stay trusted when nothing has been configured, so a
+		// fresh install works locally with no setup. Once an origin is configured,
+		// that list is used as given: a live store should not silently keep
+		// trusting localhost.
+		$defaults = empty( $configured )
+			? array(
 				'http://localhost:4321',
 				'http://127.0.0.1:4321',
 				'http://localhost:4322',
 				'http://127.0.0.1:4322',
 			)
+			: array();
+
+		$extra   = apply_filters( 'kaze_allowed_origins', array_merge( $configured, $defaults ) );
+		$origins = array_values( array_unique( array_merge( $origins, (array) $extra ) ) );
+
+		$suffixes = (array) apply_filters(
+			'kaze_allowed_origin_suffixes',
+			(array) get_option( 'kaze_allowed_origin_suffixes', array() )
 		);
 
-		return array_values( array_unique( array_merge( $origins, $extra ) ) );
+		if ( empty( $suffixes ) ) {
+			return $origins;
+		}
+
+		// `allowed_http_origins` only sees the list, not the request, so suffix
+		// matching has to happen on the incoming Origin header. Adding the suffix
+		// itself to the list would trust nothing, since the list is compared
+		// exactly.
+		$request_origin = isset( $_SERVER['HTTP_ORIGIN'] )
+			? sanitize_text_field( wp_unslash( $_SERVER['HTTP_ORIGIN'] ) )
+			: '';
+
+		if ( '' === $request_origin ) {
+			return $origins;
+		}
+
+		$host   = wp_parse_url( $request_origin, PHP_URL_HOST );
+		$scheme = wp_parse_url( $request_origin, PHP_URL_SCHEME );
+
+		if ( 'https' !== $scheme || ! is_string( $host ) ) {
+			return $origins;
+		}
+
+		foreach ( $suffixes as $suffix ) {
+			$suffix = ltrim( (string) $suffix, '.' );
+			if ( '' === $suffix ) {
+				continue;
+			}
+
+			// Match on a whole label boundary, so a suffix of "vercel.app" is not
+			// satisfied by a lookalike domain such as "notvercel.app".
+			$suffix_with_dot = '.' . $suffix;
+			$tail            = substr( $host, -strlen( $suffix_with_dot ) );
+
+			if ( $host === $suffix || $tail === $suffix_with_dot ) {
+				$origins[] = $request_origin;
+				break;
+			}
+		}
+
+		return array_values( array_unique( $origins ) );
 	}
 );
 
@@ -294,20 +595,27 @@ function kaze_refresh_session() {
 		);
 	}
 
-	$jwt_auth     = new \JWTAuth\Auth();
-	$token_result = $jwt_auth->generate_token( $user, false );
-
-	$token = '';
-	if ( is_array( $token_result ) && ! empty( $token_result['data']['token'] ) ) {
-		$token = $token_result['data']['token'];
-	} elseif ( $token_result instanceof WP_REST_Response ) {
-		$data = $token_result->get_data();
-		if ( is_array( $data ) && ! empty( $data['data']['token'] ) ) {
-			$token = $data['data']['token'];
-		}
+	// A token issued before the last password change is already rejected by the
+	// `jwt_auth_extra_token_check` filter, so it never reaches this point. The
+	// check is repeated here because this route's whole job is to mint a new
+	// token: if it could be reached with a stale one, it would defeat the
+	// revocation that the filter performs everywhere else.
+	$changed = (int) get_user_meta( $user->ID, 'kaze_password_changed', true );
+	$payload = null;
+	if ( class_exists( '\JWTAuth\Auth' ) ) {
+		$payload = ( new \JWTAuth\Auth() )->validate_token( false );
+	}
+	if ( $changed > 0 && is_object( $payload ) && isset( $payload->iat ) && (int) $payload->iat < $changed ) {
+		return new WP_Error(
+			'kaze_not_signed_in',
+			'Your password was changed. Sign in again to continue.',
+			array( 'status' => 401 )
+		);
 	}
 
-	if ( ! $token ) {
+	$token = kaze_issue_token( $user );
+
+	if ( '' === $token ) {
 		return new WP_Error(
 			'kaze_token_failed',
 			'Could not extend your session. Sign in again to continue.',
@@ -605,10 +913,45 @@ add_action(
 				'callback'            => 'kaze_account_update',
 				'permission_callback' => 'kaze_is_customer',
 				'args'                => array(
-					'first_name' => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
-					'last_name'  => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
-					'email'      => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_email' ),
-					'password'   => array( 'type' => 'string' ),
+					'first_name'       => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+					'last_name'        => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+					'email'            => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_email' ),
+					'password'         => array( 'type' => 'string' ),
+					'current_password' => array( 'type' => 'string' ),
+				),
+			)
+		);
+
+		// Password reset, in two steps: ask for a link, then spend the key.
+		register_rest_route(
+			'kaze/v1',
+			'/password/request',
+			array(
+				'methods'             => 'POST',
+				'callback'            => 'kaze_password_request',
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'email' => array(
+						'required'          => true,
+						'type'              => 'string',
+						'format'            => 'email',
+						'sanitize_callback' => 'sanitize_email',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			'kaze/v1',
+			'/password/reset',
+			array(
+				'methods'             => 'POST',
+				'callback'            => 'kaze_password_reset',
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'key'      => array( 'required' => true, 'type' => 'string' ),
+					'login'    => array( 'required' => true, 'type' => 'string' ),
+					'password' => array( 'required' => true, 'type' => 'string' ),
 				),
 			)
 		);
@@ -962,9 +1305,18 @@ function kaze_account_profile() {
 /**
  * Updates the signed in customer's profile.
  *
- * A blank password leaves the existing one unchanged. Email addresses must be
- * unique, and WooCommerce's billing/shipping names are kept in sync so future
- * checkouts are prefilled correctly.
+ * A blank password leaves the existing one unchanged. Changing it requires the
+ * current password, because a session token alone is not proof of identity: it
+ * lives in `localStorage`, so anyone who gets hold of it (a shared machine, an
+ * extension, an XSS bug) could otherwise set a new password and take the account
+ * over permanently. Verifying the current password is what stops a stolen token
+ * from becoming a stolen account.
+ *
+ * Every other field can be saved without it, so a customer editing their
+ * address is not asked for a password they may not remember.
+ *
+ * Email addresses must be unique, and WooCommerce's billing/shipping names are
+ * kept in sync so future checkouts are prefilled correctly.
  *
  * @param WP_REST_Request $request Incoming request.
  * @return WP_REST_Response|WP_Error
@@ -973,10 +1325,11 @@ function kaze_account_update( WP_REST_Request $request ) {
 	$user = wp_get_current_user();
 	$data = array( 'ID' => $user->ID );
 
-	$first_name = trim( (string) $request->get_param( 'first_name' ) );
-	$last_name  = trim( (string) $request->get_param( 'last_name' ) );
-	$email      = sanitize_email( (string) $request->get_param( 'email' ) );
-	$password   = (string) $request->get_param( 'password' );
+	$first_name       = trim( (string) $request->get_param( 'first_name' ) );
+	$last_name        = trim( (string) $request->get_param( 'last_name' ) );
+	$email            = sanitize_email( (string) $request->get_param( 'email' ) );
+	$password         = (string) $request->get_param( 'password' );
+	$current_password = (string) $request->get_param( 'current_password' );
 
 	if ( ! $first_name || ! $last_name ) {
 		return new WP_Error( 'kaze_name_required', 'Enter both your first and last name.', array( 'status' => 400 ) );
@@ -991,17 +1344,54 @@ function kaze_account_update( WP_REST_Request $request ) {
 		return new WP_Error( 'kaze_email_exists', 'That email is already used by another account.', array( 'status' => 409 ) );
 	}
 
+	$changing_password = '' !== $password;
+
+	if ( $changing_password ) {
+		// Throttled per account, so a stolen token cannot be used as an oracle to
+		// guess the current password. Five attempts in ten minutes is far more
+		// than a real customer needs and far too few to guess anything useful.
+		if ( ! kaze_throttle( 'password_change', 'user:' . $user->ID, 5, 10 * MINUTE_IN_SECONDS ) ) {
+			return kaze_rate_limited();
+		}
+
+		if ( '' === $current_password ) {
+			return new WP_Error(
+				'kaze_current_password_required',
+				'Enter your current password to set a new one.',
+				array( 'status' => 400 )
+			);
+		}
+
+		// `wp_check_password` compares against the stored hash. The plain
+		// `wp_authenticate` path is not used here because it also fires login
+		// hooks and rate limiting meant for the login form.
+		if ( ! wp_check_password( $current_password, $user->user_pass, $user->ID ) ) {
+			return new WP_Error(
+				'kaze_current_password_invalid',
+				'That is not your current password.',
+				array( 'status' => 403 )
+			);
+		}
+
+		if ( strlen( $password ) < 8 ) {
+			return new WP_Error( 'kaze_weak_password', 'Use a password of at least 8 characters.', array( 'status' => 400 ) );
+		}
+
+		if ( $password === $current_password ) {
+			return new WP_Error(
+				'kaze_password_unchanged',
+				'Your new password must be different from your current one.',
+				array( 'status' => 400 )
+			);
+		}
+
+		$data['user_pass'] = $password;
+	}
+
 	$data['first_name']   = $first_name;
 	$data['last_name']    = $last_name;
 	$data['user_email']   = $email;
 	$data['display_name'] = trim( $first_name . ' ' . $last_name );
-
-	if ( $password ) {
-		if ( strlen( $password ) < 8 ) {
-			return new WP_Error( 'kaze_weak_password', 'Use a password of at least 8 characters.', array( 'status' => 400 ) );
-		}
-		$data['user_pass'] = $password;
-	}
 
 	$updated = wp_update_user( $data );
 
@@ -1018,7 +1408,172 @@ function kaze_account_update( WP_REST_Request $request ) {
 	clean_user_cache( $updated );
 	$user = get_user_by( 'id', $updated );
 
-	return new WP_REST_Response( kaze_user_payload( $user ), 200 );
+	$payload = kaze_user_payload( $user );
+
+	if ( $changing_password ) {
+		// Invalidate every token issued before now, including the one making this
+		// request, then hand back a fresh one so the customer is not signed out of
+		// the tab they just changed their password in.
+		update_user_meta( $user->ID, 'kaze_password_changed', time() );
+
+		// A password change is the moment to drop any refresh tokens too, since
+		// JWT Auth would otherwise keep sliding the old session forward.
+		delete_user_meta( $user->ID, 'jwt_auth_refresh_tokens' );
+
+		$token = kaze_issue_token( $user );
+		if ( '' !== $token ) {
+			$payload['token'] = $token;
+		}
+	}
+
+	return new WP_REST_Response( $payload, 200 );
+}
+
+/**
+ * Sends a password reset link to a customer's email address.
+ *
+ * Two deliberate choices:
+ *
+ *  - The response is the same whether or not the address belongs to an account.
+ *    A different message for an unknown address turns this endpoint into a way
+ *    to enumerate customers, which is exactly what an attacker with a list of
+ *    email addresses wants. The storefront says "if that address has an account,
+ *    a link is on its way" either way.
+ *  - The link points at the Astro storefront, not `wp-login.php`. A customer who
+ *    has only ever seen the shop should not be dropped into wp-admin to finish
+ *    resetting a password.
+ *
+ * Rate limited per IP and per address, so the endpoint cannot be used to send
+ * mailbombs to someone else's inbox.
+ *
+ * @param WP_REST_Request $request Incoming request.
+ * @return WP_REST_Response|WP_Error
+ */
+function kaze_password_request( WP_REST_Request $request ) {
+	$ip = kaze_client_ip();
+	if (
+		! kaze_throttle( 'reset_burst', $ip, 5, 15 * MINUTE_IN_SECONDS ) ||
+		! kaze_throttle( 'reset_slow', $ip, 20, DAY_IN_SECONDS )
+	) {
+		return kaze_rate_limited();
+	}
+
+	$email = sanitize_email( (string) $request->get_param( 'email' ) );
+
+	// The same generic answer for every outcome, including an invalid address.
+	$sent = array(
+		'success' => true,
+		'message' => 'If that email has an account, a reset link is on its way.',
+	);
+
+	if ( ! is_email( $email ) ) {
+		return new WP_REST_Response( $sent, 200 );
+	}
+
+	// Per address as well as per IP: without this, one host rotating through
+	// proxy addresses could still flood a single customer's inbox.
+	if ( ! kaze_throttle( 'reset_email', strtolower( $email ), 3, 30 * MINUTE_IN_SECONDS ) ) {
+		return new WP_REST_Response( $sent, 200 );
+	}
+
+	$user = get_user_by( 'email', $email );
+	if ( ! $user ) {
+		return new WP_REST_Response( $sent, 200 );
+	}
+
+	// Core's own key generation and storage, so the key respects the site's
+	// reset lifetime and `wp_update_user` clears it after use.
+	$key = get_password_reset_key( $user );
+	if ( is_wp_error( $key ) ) {
+		return new WP_REST_Response( $sent, 200 );
+	}
+
+	$reset_url = add_query_arg(
+		array(
+			'key'   => rawurlencode( $key ),
+			'login' => rawurlencode( $user->user_login ),
+		),
+		kaze_storefront_url( $request ) . '/reset-password'
+	);
+
+	$site_name = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+
+	$subject = sprintf( 'Reset your %s password', $site_name );
+
+	$body = sprintf(
+		"Someone asked to reset the password for your %s account.\n\n" .
+			"Choose a new password here:\n%s\n\n" .
+			"This link expires in 24 hours and can only be used once.\n\n" .
+			"If you did not ask for this, you can ignore this email. Your password has not changed.\n",
+		$site_name,
+		$reset_url
+	);
+
+	// `wp_mail` respects whatever SMTP plugin the site uses. Its return value is
+	// not surfaced, because "the mail server refused" is not something the
+	// customer can act on and revealing it would leak whether the account exists.
+	wp_mail( $user->user_email, $subject, $body );
+
+	return new WP_REST_Response( $sent, 200 );
+}
+
+/**
+ * Spends a reset key and sets a new password.
+ *
+ * The key is checked by core's `check_password_reset_key`, which enforces the
+ * expiry and rejects a key that has already been used. On success every existing
+ * session is invalidated, so resetting a password because an account was
+ * accessed actually evicts whoever was in it.
+ *
+ * @param WP_REST_Request $request Incoming request.
+ * @return WP_REST_Response|WP_Error
+ */
+function kaze_password_reset( WP_REST_Request $request ) {
+	$key      = (string) $request->get_param( 'key' );
+	$login    = (string) $request->get_param( 'login' );
+	$password = (string) $request->get_param( 'password' );
+
+	$ip = kaze_client_ip();
+	if ( ! kaze_throttle( 'reset_spend', $ip, 10, 15 * MINUTE_IN_SECONDS ) ) {
+		return kaze_rate_limited();
+	}
+
+	if ( strlen( $password ) < 8 ) {
+		return new WP_Error(
+			'kaze_weak_password',
+			'Use a password of at least 8 characters.',
+			array( 'status' => 400 )
+		);
+	}
+
+	$user = check_password_reset_key( $key, $login );
+
+	if ( is_wp_error( $user ) ) {
+		// Both "no such key" and "key expired" are the same dead end for the
+		// customer: request a new link.
+		return new WP_Error(
+			'kaze_reset_key_invalid',
+			'That reset link is no longer valid. Request a new one.',
+			array( 'status' => 400 )
+		);
+	}
+
+	// `reset_password` fires the core hooks and updates the password hash. It
+	// also clears the reset key, so the link cannot be replayed.
+	reset_password( $user, $password );
+
+	// End every session that existed before the reset. This is the whole point of
+	// resetting: whoever else had access is now locked out.
+	update_user_meta( $user->ID, 'kaze_password_changed', time() );
+	delete_user_meta( $user->ID, 'jwt_auth_refresh_tokens' );
+
+	return new WP_REST_Response(
+		array(
+			'success' => true,
+			'message' => 'Your password has been changed. Sign in with the new one.',
+		),
+		200
+	);
 }
 
 /**
