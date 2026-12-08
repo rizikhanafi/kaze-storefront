@@ -240,9 +240,16 @@ the consumer key and secret as they are shown, because the secret is hidden
 afterwards.
 
 `WP_INSECURE_TLS=true` is required locally. Local's certificate is trusted by your
-browser but not by Node, so without it the build fails with
-`DEPTH_ZERO_SELF_SIGNED_CERT` and silently falls back to the demo catalog. Never
-set it against a public host.
+browser but not by Node, so without it every API call fails and the build quietly
+renders the demo catalog instead. The build still succeeds, so the only clue is a
+line in the output:
+
+```text
+[store] Falling back to the demo catalog. fetch failed
+```
+
+That warning means a credential is wrong or the certificate was rejected, not that
+the store is empty. Never set `WP_INSECURE_TLS=true` against a public host.
 
 ### 5. Install the mu-plugin
 
@@ -389,8 +396,8 @@ paths would delete the repo's own images.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Site renders the demo catalog, not your products | A credential is missing, or the build fell back | Check all three of `WP_URL`, `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET` are set in `.env` |
-| Build fails with `DEPTH_ZERO_SELF_SIGNED_CERT` | Node does not trust Local's certificate | Set `WP_INSECURE_TLS=true` |
+| Site renders the demo catalog, not your products | A credential is missing or wrong, or the certificate was rejected. The build does not fail | Look for `[store] Falling back to the demo catalog` in the build output, then check all three of `WP_URL`, `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET` |
+| Node reports `DEPTH_ZERO_SELF_SIGNED_CERT` | Node does not trust Local's certificate | Set `WP_INSECURE_TLS=true` |
 | Checkout fails on the first cart request | mu-plugin missing, or CORS origin not allowed | Copy `kaze-auth.php` into `wp-content/mu-plugins`, confirm `http://localhost:4321` is an allowed origin |
 | `401` on sign in | JWT Auth inactive, or no secret | Activate the plugin and set `JWT_AUTH_SECRET_KEY` |
 | `npm run wp` throws "Not found" | The hardcoded path does not exist | Edit the variables above, or skip wp-cli and use wp-admin |
