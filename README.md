@@ -145,8 +145,11 @@ one machine. Nothing here touches a paid host, and the site never leaves your
 computer.
 
 The repo's helper scripts are written for **one specific Local site**: a site
-named `eshop` at `https://eshop.local`, on the machine they were written on. If
-that is not your setup, see [Using a different site name](#using-a-different-site-name)
+named `eshop` at `D:\Local Sites\eshop`, with Local installed at
+`D:\Program Files\LocalWP`, on the machine they were written on. Your install
+folder and site folder are almost certainly different, because Local asks you to
+choose both. See
+[Making the helper scripts work on your machine](#making-the-helper-scripts-work-on-your-machine)
 before running them, or follow the manual steps, which work for any site.
 
 ### 1. Create the site in Local
@@ -257,17 +260,39 @@ The storefront's sign up, sign in, checkout and reviews all depend on
 `wordpress/mu-plugins/kaze-auth.php`. Without it, checkout fails on the first cart
 request.
 
-Copy that one file into the site's `wp-content/mu-plugins/` folder:
+Copy that one file into the site's `wp-content/mu-plugins/` folder.
+
+**Where is that folder?** Local lets you choose where sites are stored when you
+create them, so the path depends on your machine. The default is:
+
+| System | Default site folder |
+|---|---|
+| Windows | `C:\Users\<you>\Local Sites\<site-name>` |
+| macOS | `/Users/<you>/Local Sites/<site-name>` |
+
+The WordPress files sit in `app/public` inside it, so the folder you want is:
+
+```text
+<site-folder>\app\public\wp-content\mu-plugins
+```
+
+To find the real path instead of guessing, open the site in Local and use the
+site folder shortcut (the folder icon next to the site name, or **Go to site
+folder**), or check Local's Preferences under **New Site Defaults** for the base
+folder. If you moved the site after creating it, use its actual location.
+
+Then copy the file:
 
 ```powershell
-$site = "D:\Local Sites\eshop\app\public"
+# Change this to your site's folder. Local shows it under "Go to site folder".
+$site = "C:\Users\<you>\Local Sites\eshop\app\public"
+
 $dest = Join-Path $site "wp-content\mu-plugins"
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 Copy-Item "wordpress\mu-plugins\kaze-auth.php" $dest -Force
 ```
 
-Adjust `$site` if Local installed the site somewhere else. Mu-plugins load
-automatically, there is nothing to activate.
+Mu-plugins load automatically, there is nothing to activate.
 
 Then install the **JWT Auth** plugin (by Useful Team, slug `jwt-auth`) and give it a
 secret. The mu-plugin calls the `\JWTAuth\Auth` class, so a different plugin with a
@@ -346,35 +371,81 @@ site, so check rather than assume.
 This matters for the reset flow: request a reset, open the Mailpit UI, and the
 link in the message points at your storefront.
 
-### Using a different site name
+### Making the helper scripts work on your machine
 
-`scripts/wp.ps1` hardcodes the paths for a site named `eshop`, at
-`D:\Local Sites\eshop`, with PHP 8.2 and a specific Local run directory. Those
-paths are specific to the machine this repo was developed on. If your site has a
-different name or lives elsewhere, edit the five variables at the top of
-`scripts/wp.ps1`:
+`scripts/wp.ps1` hardcodes paths for one specific setup: a site named `eshop` at
+`D:\Local Sites\eshop`, with Local installed at `D:\Program Files\LocalWP` and PHP
+8.2. All of those are specific to the machine this repo was developed on. Local
+lets you choose its install folder and your site folder, so yours will very
+likely differ.
+
+The five variables are at the top of `scripts/wp.ps1`:
 
 ```powershell
-$SitePath = 'D:\Local Sites\eshop\app\public'
-$PhpExe   = 'D:\Program Files\LocalWP\LocalData\lightning-services\php-8.2.29+0\bin\win64\php.exe'
+$SitePath = 'C:\Users\<you>\Local Sites\eshop\app\public'
+$PhpExe   = '<Local install>\LocalData\lightning-services\php-<version>+0\bin\win64\php.exe'
 $PhpIni   = 'C:\Users\<you>\AppData\Roaming\Local\run\<site-id>\conf\php'
-$WpPhar   = 'D:\Program Files\LocalWP\resources\extraResources\bin\wp-cli\wp-cli.phar'
-$WpConfig = 'D:\Program Files\LocalWP\resources\extraResources\bin\wp-cli\config.yaml'
+$WpPhar   = '<Local install>\resources\extraResources\bin\wp-cli\wp-cli.phar'
+$WpConfig = '<Local install>\resources\extraResources\bin\wp-cli\config.yaml'
 ```
 
-Where to find each one:
+`<Local install>` is wherever you installed Local. It is not a fixed location: the
+installer asks, and it can be any drive. `<site-id>` is a short key Local
+generates per site, not the site name.
 
-- `$SitePath` is the site's folder plus `app\public`. Local shows the folder in
-  the site overview.
-- `$PhpExe` is under Local's PHP service. Search Local's install folder for
-  `php.exe` under `lightning-services\php-*\bin\win64`.
-- `$PhpIni` is generated per running site. The `<site-id>` is the key for your
-  site in `%APPDATA%\Local\sites.json`.
-- `$WpPhar` and `$WpConfig` ship inside the Local install, under
-  `resources\extraResources\bin\wp-cli`.
+These scripts are PowerShell, so they are Windows only. On macOS or Linux the
+paths are the same shape but use forward slashes, `Local` lives in
+`/Applications/Local.app`, and Local's data is in `~/Library/Application Support/Local`
+rather than `%APPDATA%\Local`. The manual steps above do not need the scripts at
+all, and wp-cli can be pointed at the site directly:
+`wp --path=/Users/<you>/Local\ Sites/<site>/app/public`.
+
+Rather than hunt for these by hand, run this in PowerShell from the repo root.
+It prints the five lines already filled in for the `eshop` site:
+
+```powershell
+# Change this if your Local site is not called "eshop".
+$siteName = 'eshop'
+
+# Find Local: the running app first, then the Windows uninstall entry.
+$localExe = (Get-Process -Name Local -ErrorAction SilentlyContinue |
+    Select-Object -First 1).Path
+if (-not $localExe) {
+    $entry = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -match '^Local \d' } | Select-Object -First 1
+    if ($entry -and $entry.DisplayIcon) { $localExe = $entry.DisplayIcon -replace ',\d+$', '' }
+}
+$install = Split-Path -Parent $localExe
+
+# Read the site's real location and id from Local's own records.
+$sites = Get-Content (Join-Path $env:APPDATA 'Local\sites.json') -Raw | ConvertFrom-Json
+$site  = $sites.PSObject.Properties |
+    Where-Object { $_.Value.name -eq $siteName } | Select-Object -First 1
+
+if (-not $site) {
+    $names = ($sites.PSObject.Properties | ForEach-Object { $_.Value.name }) -join ', '
+    throw "No Local site named '$siteName'. Sites in Local: $names"
+}
+
+$sitePath = Join-Path (($site.Value.path -replace '/', '\') -replace '\\\\+', '\') 'app\public'
+$phpExe   = Join-Path $install "LocalData\lightning-services\php-$($site.Value.services.php.version)+0\bin\win64\php.exe"
+$phpDir   = Join-Path $env:APPDATA ('Local\run\' + $site.Value.id + '\conf\php')
+
+"`$SitePath = '$sitePath'"
+"`$PhpExe   = '$phpExe'"
+"`$PhpIni   = '$phpDir'"
+"`$WpPhar   = '$(Join-Path $install 'resources\extraResources\bin\wp-cli\wp-cli.phar')'"
+"`$WpConfig = '$(Join-Path $install 'resources\extraResources\bin\wp-cli\config.yaml')'"
+```
+
+Paste the output over the five variables in `scripts/wp.ps1`.
 
 `scripts/setup-local.ps1` also has `$SiteUrl` near the top, which must match your
 site's domain.
+
+`scripts/restore-images.ps1` is a recovery script for a media importer that is no
+longer in this repo, and it points at this machine's uploads folder. You do not
+need it for a fresh setup.
 
 **Why the scripts use Local's PHP rather than yours.** Local runs MySQL on a random
 port and generates a `php.ini` that points `mysqli.default_port` at it. A system
