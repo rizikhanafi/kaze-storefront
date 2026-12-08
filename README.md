@@ -138,41 +138,274 @@ The adapter reads three WooCommerce global attributes, so products need them to 
 
 Category slugs must match the storefront collections (`tshirt`, `hoodie`, `pants`, `jacket`, `shoes`, `suits`, `shirt`, `short`, `accessories`). A product's `featured` flag becomes the *bestseller* badge, and an active sale price becomes the *sale* badge.
 
-## Local WordPress on Local by Flywheel
+## Set up WordPress locally with Local
 
-This repo is wired to a Local site named `eshop` at `https://eshop.local`. One command configures it:
+This walks you from nothing to a live WooCommerce store behind the storefront, on
+one machine. Nothing here touches a paid host, and the site never leaves your
+computer.
 
-```powershell
-npm run setup:local
+The repo's helper scripts are written for **one specific Local site**: a site
+named `eshop` at `https://eshop.local`, on the machine they were written on. If
+that is not your setup, see [Using a different site name](#using-a-different-site-name)
+before running them, or follow the manual steps, which work for any site.
+
+### 1. Create the site in Local
+
+1. Install [Local](https://localwp.com/) and open it.
+2. **Create a new site**, name it `eshop`, and choose the **Preferred** environment.
+3. Set the WordPress admin username and password. You will need them for wp-admin.
+4. Wait for provisioning to finish, then press **Start site**.
+5. Open **WP Admin** once and confirm the dashboard loads.
+
+Local serves the site at `https://eshop.local` and trusts its own certificate in
+your browser. That trust does **not** extend to Node, which is why the storefront
+needs `WP_INSECURE_TLS=true` for a local build (step 4).
+
+The version this repo was built against: Local 10.2, WordPress 7.1, WooCommerce
+11.3, PHP 8.2. Newer versions are fine. The mu-plugin is plain PHP with no
+version-specific syntax, so anything WordPress itself supports will run it.
+
+### 2. Install WooCommerce and set the store up
+
+In wp-admin, go to **Plugins > Add New**, search for **WooCommerce**, install and
+activate it. Skip or complete the onboarding wizard, it does not matter.
+
+Then set these, because the storefront assumes them:
+
+| Where | Setting | Value |
+|---|---|---|
+| WooCommerce > Settings > General | Currency | `USD` (or change `WC_CURRENCY` to match) |
+| WooCommerce > Settings > General | Number of decimals | `0` is what this store used; any value works, totals are read from the API |
+| WooCommerce > Settings > Payments | **Direct bank transfer** | Enable |
+| WooCommerce > Settings > Accounts and Privacy | Allow customers to place orders without an account | Either value, the storefront requires sign in anyway |
+| WooCommerce > Settings > Accounts and Privacy | Allow customers to create an account during checkout | Off, sign up happens on `/login` |
+| WooCommerce > Settings > Products | Enable reviews | On |
+| WooCommerce > Settings > Products | Enable star ratings | On |
+
+**No shipping zone and no tax rate are needed.** This store ran with zero
+shipping zones and taxes off, so every order is goods only. If you add a zone,
+the storefront will show the shipping total the Store API returns, because
+totals are never calculated in the browser.
+
+### 3. Add some products
+
+The catalog seeder was removed from this repository, so products are yours to
+create. The storefront reads three global attributes, so define them first under
+**Products > Attributes**:
+
+| Attribute | Terms | Used for |
+|---|---|---|
+| `Gender` | `Men`, `Women`, `Kids`, `Unisex` | `/shop/men`, `/shop/women`, `/shop/kids` |
+| `Size` | `XS`, `S`, `M`, `L`, `XL`, or waist and shoe sizes | Size picker |
+| `Color` | `Ink`, `Paper`, `Stone`, `Sand`, `Black` | Colour swatches |
+
+Colour names resolve to hex values in `colourFromValue()` in
+`src/lib/woocommerce.ts`. The recognised names are `Black`, `Ink`, `White`,
+`Paper`, `Cream`, `Stone`, `Grey`, `Green`, `Forest`, `Navy`, `Blue`, `Sand`,
+`Tan`, `Brown` and `Red`. Any other name still renders, but with a neutral grey
+swatch, so a typo looks plausible rather than breaking the page.
+
+Category slugs must match the storefront collections, or the product will not
+appear under that filter: `tshirt`, `hoodie`, `pants`, `jacket`, `shoes`, `suits`,
+`shirt`, `short`, `accessories`.
+
+For each product set a regular price, a category, and the attributes above. Tick
+**Featured** for the bestseller badge, and set a **Sale price** for the sale
+badge. Two or three products is enough to exercise every page.
+
+If you would rather see the site working before doing any of this, skip to step
+5: with no credentials the storefront renders its built-in demo catalog.
+
+### 4. Connect the storefront
+
+Copy `.env.example` to `.env`, then fill it in:
+
+```env
+WP_URL=https://eshop.local
+PUBLIC_WP_URL=https://eshop.local
+WC_CONSUMER_KEY=ck_xxxxxxxxxxxxxxxx
+WC_CONSUMER_SECRET=cs_xxxxxxxxxxxxxxxx
+WC_CURRENCY=USD
+SITE_URL=http://localhost:4321
+WP_INSECURE_TLS=true
 ```
 
-That script:
+`WP_URL` and `PUBLIC_WP_URL` are the same value. The second one exists because
+Astro only inlines `PUBLIC_` prefixed variables into client code, and sign in plus
+checkout run in the browser.
 
-1. checks the site answers and that WooCommerce is active
-2. sets the site title and tagline to Kaze
-3. installs the auth mu-plugin and the JWT Auth plugin
-4. creates a WooCommerce REST API key with read/write permission
-5. writes `.env` with `WP_URL`, the keys and `WP_INSECURE_TLS=true`
-6. verifies the store reads back over the API
+To get the API keys: **WooCommerce > Settings > Advanced > REST API > Add key**,
+description anything, user your admin account, permission **Read/Write**. Copy
+the consumer key and secret as they are shown, because the secret is hidden
+afterwards.
 
-It is idempotent. Re-running rotates the API key and recopies the mu-plugin, so nothing is duplicated.
+`WP_INSECURE_TLS=true` is required locally. Local's certificate is trusted by your
+browser but not by Node, so without it the build fails with
+`DEPTH_ZERO_SELF_SIGNED_CERT` and silently falls back to the demo catalog. Never
+set it against a public host.
 
-**It does not create products.** The catalog seeder was removed from this repository, so populate WooCommerce yourself (wp-admin, or your own import script) before expecting a live catalog. With no credentials at all, `src/lib/store.ts` falls back to the demo catalog in `src/lib/catalog.ts`, so the site still runs.
+### 5. Install the mu-plugin
 
-| Command | Purpose |
-|---|---|
-| `npm run setup:local` | Wire WordPress: mu-plugin, JWT, REST key, `.env` |
-| `npm run wp -- <args>` | Run wp-cli against the Local site, e.g. `npm run wp -- plugin list` |
-| `npm run test:e2e` | Drive the full auth → checkout → account → review flow in a real browser |
-| `npm run cleanup:e2e` | Delete the accounts, orders and reviews the e2e suite created |
+The storefront's sign up, sign in, checkout and reviews all depend on
+`wordpress/mu-plugins/kaze-auth.php`. Without it, checkout fails on the first cart
+request.
 
-### Why the scripts use Local's PHP
+Copy that one file into the site's `wp-content/mu-plugins/` folder:
 
-Local runs MySQL on a random port and generates a `php.ini` that points `mysqli.default_port` at it. The system PHP (for example XAMPP) cannot reach the database, so `scripts/wp.ps1` always drives wp-cli with Local's PHP binary and Local's generated `php.ini`. It also sets `WP_CLI_CONFIG_PATH` to Local's own wp-cli config.
+```powershell
+$site = "D:\Local Sites\eshop\app\public"
+$dest = Join-Path $site "wp-content\mu-plugins"
+New-Item -ItemType Directory -Force -Path $dest | Out-Null
+Copy-Item "wordpress\mu-plugins\kaze-auth.php" $dest -Force
+```
 
-Media is imported through wp-cli rather than the REST API, because WooCommerce consumer keys do not grant `upload_files` and `wp/v2/media` rejects them with `401`. That importer is not part of this repository. If you write one, note that `media_handle_sideload()` **moves** the file it is handed, so stage a temp copy first. Passing real `public/assets/images` paths would delete the repo's own images. If that ever happens, `npm run restore:images` recovers them from the WordPress media library.
+Adjust `$site` if Local installed the site somewhere else. Mu-plugins load
+automatically, there is nothing to activate.
 
-Secrets live in `.env` and `.wc-key.json`; both are gitignored.
+Then install the **JWT Auth** plugin (by Useful Team, slug `jwt-auth`) and give it a
+secret. The mu-plugin calls the `\JWTAuth\Auth` class, so a different plugin with a
+similar name will not work. Install and activate it under **Plugins > Add New**,
+or with wp-cli:
+
+```powershell
+npm run wp -- plugin install jwt-auth --activate
+```
+
+Then add two lines to `wp-config.php`, above the line that says
+`/* That's all, stop editing! */`:
+
+```php
+define( 'JWT_AUTH_SECRET_KEY', 'paste-a-long-random-string-here' );
+define( 'JWT_AUTH_CORS_ENABLE', true );
+```
+
+Any long random string works. It signs the tokens, so changing it signs every
+customer out.
+
+### 6. Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:4321`. The header should show your store's products. If it
+shows the demo catalog instead, a credential is missing: `isLiveStore` in
+`src/lib/woocommerce.ts` requires all three of `WP_URL`, `WC_CONSUMER_KEY` and
+`WC_CONSUMER_SECRET`, and falls back rather than failing the build.
+
+To check the wiring without the browser:
+
+```bash
+curl -u "ck_xxx:cs_xxx" "https://eshop.local/wp-json/wc/v3/products?per_page=1"
+```
+
+An empty array is a valid answer and means the connection works but there are no
+products yet.
+
+### 7. Check the full flow
+
+Sign up at `/login`, add something to the bag, and check out. You should get a
+real WooCommerce order under **WooCommerce > Orders** in wp-admin, with the
+customer attached to a real `customer` user.
+
+If you want the automated version, the e2e suite drives all of it in a real
+browser:
+
+```bash
+npm run dev          # in one terminal
+npm run test:e2e     # in another
+```
+
+It needs the demo coupons first, which the suite checks for:
+
+```powershell
+npm run wp -- eval-file scripts/create-demo-coupons.php
+```
+
+`npm run cleanup:e2e` removes the accounts, orders and reviews it created.
+
+### Reading reset and order emails
+
+Local runs **Mailpit** to catch outgoing mail, so password reset links do not
+disappear. `wp_mail()` in Local sends to Mailpit's SMTP port instead of a real
+inbox, and Mailpit serves a web UI listing everything it caught.
+
+To find the web UI port, open `%APPDATA%\Local\sites.json` and look at your
+site's `services.mailpit.ports.WEB` value, then visit `http://localhost:<port>`.
+On this machine it was `10024`, with SMTP on `10025`, but Local picks ports per
+site, so check rather than assume.
+
+This matters for the reset flow: request a reset, open the Mailpit UI, and the
+link in the message points at your storefront.
+
+### Using a different site name
+
+`scripts/wp.ps1` hardcodes the paths for a site named `eshop`, at
+`D:\Local Sites\eshop`, with PHP 8.2 and a specific Local run directory. Those
+paths are specific to the machine this repo was developed on. If your site has a
+different name or lives elsewhere, edit the five variables at the top of
+`scripts/wp.ps1`:
+
+```powershell
+$SitePath = 'D:\Local Sites\eshop\app\public'
+$PhpExe   = 'D:\Program Files\LocalWP\LocalData\lightning-services\php-8.2.29+0\bin\win64\php.exe'
+$PhpIni   = 'C:\Users\<you>\AppData\Roaming\Local\run\<site-id>\conf\php'
+$WpPhar   = 'D:\Program Files\LocalWP\resources\extraResources\bin\wp-cli\wp-cli.phar'
+$WpConfig = 'D:\Program Files\LocalWP\resources\extraResources\bin\wp-cli\config.yaml'
+```
+
+Where to find each one:
+
+- `$SitePath` is the site's folder plus `app\public`. Local shows the folder in
+  the site overview.
+- `$PhpExe` is under Local's PHP service. Search Local's install folder for
+  `php.exe` under `lightning-services\php-*\bin\win64`.
+- `$PhpIni` is generated per running site. The `<site-id>` is the key for your
+  site in `%APPDATA%\Local\sites.json`.
+- `$WpPhar` and `$WpConfig` ship inside the Local install, under
+  `resources\extraResources\bin\wp-cli`.
+
+`scripts/setup-local.ps1` also has `$SiteUrl` near the top, which must match your
+site's domain.
+
+**Why the scripts use Local's PHP rather than yours.** Local runs MySQL on a random
+port and generates a `php.ini` that points `mysqli.default_port` at it. A system
+PHP such as XAMPP cannot reach that database, so `scripts/wp.ps1` always drives
+wp-cli with Local's own PHP binary plus the generated `php.ini`. That is also why
+`$PhpIni` matters: without it wp-cli has the right binary but the wrong port.
+
+`scripts/restore-images.ps1` is a recovery script for a media importer that is no
+longer in this repo, and it points at this machine's uploads folder. You do not
+need it for a fresh setup.
+
+If you write your own importer, import media through wp-cli rather than the REST
+API: WooCommerce consumer keys do not grant `upload_files`, so `wp/v2/media`
+rejects them with `401`. Note also that `media_handle_sideload()` **moves** the
+file it is given, so stage a temp copy first. Passing real `public/assets/images`
+paths would delete the repo's own images.
+
+### If something does not work
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Site renders the demo catalog, not your products | A credential is missing, or the build fell back | Check all three of `WP_URL`, `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET` are set in `.env` |
+| Build fails with `DEPTH_ZERO_SELF_SIGNED_CERT` | Node does not trust Local's certificate | Set `WP_INSECURE_TLS=true` |
+| Checkout fails on the first cart request | mu-plugin missing, or CORS origin not allowed | Copy `kaze-auth.php` into `wp-content/mu-plugins`, confirm `http://localhost:4321` is an allowed origin |
+| `401` on sign in | JWT Auth inactive, or no secret | Activate the plugin and set `JWT_AUTH_SECRET_KEY` |
+| `npm run wp` throws "Not found" | The hardcoded path does not exist | Edit the variables above, or skip wp-cli and use wp-admin |
+| Reset email never arrives | Mail went to Mailpit, not your inbox | Open Mailpit's web UI |
+
+### What the setup script does, if you want to use it
+
+`npm run setup:local` automates steps 4 and 5 for the `eshop` site on this
+machine: it installs the mu-plugin, activates JWT Auth, generates the secret,
+creates the API key, writes `.env`, and verifies the store reads back. It also
+sets the site title to Kaze. It is idempotent, so re-running rotates the key and
+recopies the plugin rather than duplicating anything.
+
+It does not create products, and it does not fix the paths for you. If your setup
+matches, it saves a few minutes; if not, the manual steps above are the same work.
 
 ### Checking images
 
